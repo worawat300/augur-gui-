@@ -17,6 +17,11 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for _s in (sys.stdout, sys.stderr):   # Windows consoles default to cp1252
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
 sys.path.insert(0, ROOT)
 
 from augur_gui.datacheck import check_inputs          # noqa: E402
@@ -132,6 +137,10 @@ def main():
     report["steps"] += run_steps("virus", v)
     report["steps"].append(validate_export(os.path.join(v.output_dir, "auspice", "zika.json")))
     report["steps"] += smartphylo_checks(v)
+    for x in report["steps"][-3:]:
+        if x["step"] in ("validate-json", "refine-summary", "smartphylo-page"):
+            print(f"[virus] {x['step']}: {'PASS' if x['ok'] else 'FAIL' if x['ok'] is False else 'SKIP'} {x['tail'][:300]}",
+                  flush=True)
 
     # 2) bacteria mode: reuse the virus alignment as a ready-made alignment (no align / translate)
     aln = os.path.join(v.output_dir, "results", "aligned.fasta")

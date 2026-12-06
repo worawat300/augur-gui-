@@ -59,6 +59,7 @@ jobs:
         shell: pwsh
     env:
       GH_TOKEN: ${{ github.token }}
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
       - name: Get test data (Nextstrain Zika tutorial)
@@ -70,7 +71,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install nextstrain-augur PySide6
-      - name: Download Windows builds of MAFFT, IQ-TREE 2, FastTree
+      - name: Download Windows builds of SeqKit, MAFFT, IQ-TREE 2, FastTree
         continue-on-error: true
         run: |
           $tools = "$env:RUNNER_TEMP\tools"; New-Item -ItemType Directory -Force $tools | Out-Null
@@ -83,18 +84,35 @@ jobs:
             Get-ChildItem "$env:RUNNER_TEMP\iqtree" -Recurse -Filter "iqtree2*.exe" | Select-Object -First 1 | Copy-Item -Destination "$tools\iqtree2.exe"
             Write-Host "IQ-TREE: $($asset.name)"
           } else { Write-Host "IQ-TREE Windows asset not found" }
-          # MAFFT for Windows: find the current zip name on the download page
+          # SeqKit: augur filter/index need it to read FASTA (newest Windows x64 build from GitHub releases)
+          $rel = gh api repos/shenwei356/seqkit/releases/latest | ConvertFrom-Json
+          $asset = $rel.assets | Where-Object { $_.name -match 'windows_amd64' } | Select-Object -First 1
+          if ($asset) {
+            Invoke-WebRequest $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\$($asset.name)"
+            New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\seqkit" | Out-Null
+            if ($asset.name -match '\.zip$') { Expand-Archive "$env:RUNNER_TEMP\$($asset.name)" "$env:RUNNER_TEMP\seqkit" -Force }
+            else { tar -xzf "$env:RUNNER_TEMP\$($asset.name)" -C "$env:RUNNER_TEMP\seqkit" }
+            Get-ChildItem "$env:RUNNER_TEMP\seqkit" -Recurse -Filter "seqkit*.exe" | Select-Object -First 1 | Copy-Item -Destination "$tools\seqkit.exe"
+            Write-Host "SeqKit: $($asset.name)"
+          } else { Write-Host "SeqKit Windows asset not found" }
+          # MAFFT all-in-one package for Windows: zip name from the download page, else the known 7.526 file
+          $zips = @()
           try {
             $page = (Invoke-WebRequest "https://mafft.cbrc.jp/alignment/software/windows.html" -UseBasicParsing).Content
-            $zip = [regex]::Match($page, 'mafft-[0-9.]+-win64-signed\.zip').Value
-            if ($zip) {
-              Invoke-WebRequest "https://mafft.cbrc.jp/alignment/software/$zip" -OutFile "$env:RUNNER_TEMP\mafft.zip"
+            $m = [regex]::Match($page, 'mafft-[0-9.]+-win64-signed\.zip').Value
+            if ($m) { $zips += "https://mafft.cbrc.jp/alignment/software/$m" }
+          } catch { Write-Host "MAFFT page not reachable: $_" }
+          $zips += "https://mafft.cbrc.jp/alignment/software/mafft-7.526-win64-signed.zip",
+                   "https://imm.ifrec.osaka-u.ac.jp/alignment/software/mafft-7.526-win64-signed.zip"
+          foreach ($u in $zips) {
+            try {
+              Invoke-WebRequest $u -OutFile "$env:RUNNER_TEMP\mafft.zip"
               Expand-Archive "$env:RUNNER_TEMP\mafft.zip" "$env:RUNNER_TEMP\mafft" -Force
               $bat = Get-ChildItem "$env:RUNNER_TEMP\mafft" -Recurse -Filter "mafft.bat" | Select-Object -First 1
               Add-Content $env:GITHUB_PATH $bat.DirectoryName
-              Write-Host "MAFFT: $zip"
-            } else { Write-Host "MAFFT zip name not found on page" }
-          } catch { Write-Host "MAFFT download failed: $_" }
+              Write-Host "MAFFT: $u"; break
+            } catch { Write-Host "MAFFT failed: $u ($_)" }
+          }
           # FastTree
           foreach ($u in "https://morgannprice.github.io/fasttree/FastTree.exe", "http://www.microbesonline.org/fasttree/FastTree.exe") {
             try { Invoke-WebRequest $u -OutFile "$tools\FastTree.exe"; Write-Host "FastTree: $u"; break } catch { Write-Host "FastTree failed: $u" }

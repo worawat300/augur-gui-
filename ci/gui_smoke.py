@@ -12,6 +12,11 @@ import traceback
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for _s in (sys.stdout, sys.stderr):   # Windows consoles default to cp1252
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
 sys.path.insert(0, ROOT)
 
 ERRORS: list = []

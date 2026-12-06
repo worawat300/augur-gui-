@@ -600,6 +600,8 @@ class MainWindow(QMainWindow):
         ver = bytes(p.readAllStandardOutput()).decode().strip()
         path = self._augur_env(cmd).value("PATH")
         extra = ""
+        if not shutil.which("seqkit", path=path):
+            extra += "\n⚠️ seqkit not found (newer Augur needs it to read FASTA in index/filter)"
         if not shutil.which("mafft", path=path):
             extra += "\n⚠️ mafft not found (needed for virus mode)"
         if not (shutil.which("iqtree2", path=path) or shutil.which("iqtree", path=path)):
