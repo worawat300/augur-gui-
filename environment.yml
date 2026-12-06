@@ -1,0 +1,14 @@
+name: augur-gui
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - augur
+  - mafft
+  - iqtree
+  - fasttree
+  - nodejs=20
+  - pip
+  - pip:
+      - PySide6

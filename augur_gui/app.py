@@ -1,0 +1,903 @@
+"""
+Augur GUI — main window (PySide6)
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import tempfile
+import webbrowser
+from dataclasses import fields as dc_fields
+from typing import Dict, List, Optional, Tuple
+
+from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QStandardItem, QStandardItemModel, QTextCursor
+from PySide6.QtWidgets import (
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableView, QTabWidget,
+    QVBoxLayout, QWidget,
+)
+
+from .builder_ui import MetadataBuilder
+from .datacheck import check_inputs, read_metadata
+from .pipeline import (
+    COALESCENT_PRESETS, ROOT_MODES, ProjectSettings, Step, auspice_json_path, build_steps,
+    refine_node_data_path, refine_tree_path, shell_preview, validate_settings,
+)
+from .refine_results import read_refine_summary
+from .resources import bundled_smartphylo, smartphylo_path
+from .smartphylo_bridge import as_text, open_in_smartphylo
+
+APP_TITLE = "Augur GUI"
+PROJECT_EXT = "Augur GUI project (*.augurgui.json)"
+RUN_TAB = 5
+
+
+# ----------------------------------------------------------------- widgets
+class PathPicker(QWidget):
+    """Text field with a Browse button for a file or folder."""
+
+    def __init__(self, mode: str = "file", filter_: str = "All files (*)", parent=None):
+        super().__init__(parent)
+        self.mode, self.filter_ = mode, filter_
+        self.edit = QLineEdit()
+        btn = QPushButton("Browse…")
+        btn.clicked.connect(self._pick)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.edit, 1)
+        lay.addWidget(btn)
+
+    def _pick(self):
+        start = os.path.dirname(self.edit.text()) or os.path.expanduser("~")
+        if self.mode == "dir":
+            path = QFileDialog.getExistingDirectory(self, "Choose folder", start)
+        else:
+            path, _ = QFileDialog.getOpenFileName(self, "Choose file", start, self.filter_)
+        if path:
+            self.edit.setText(path)
+
+    def text(self) -> str:
+        return self.edit.text().strip()
+
+    def setText(self, t: str):
+        self.edit.setText(t)
+
+
+FASTA_F = "FASTA (*.fasta *.fa *.fna *.fas *.fasta.gz *.fa.gz);;All files (*)"
+TSV_F = "Table (*.tsv *.csv *.txt *.tsv.gz);;All files (*)"
+GB_F = "GenBank (*.gb *.gbk *.genbank);;All files (*)"
+JSON_F = "JSON (*.json);;All files (*)"
+TREE_F = ("Tree files (*.json *.nexus *.nex *.nwk *.newick *.tree *.tre *.trees *.treefile);;"
+          "All files (*)")
+REFINE_PREF_KEYS = ["timetree", "root", "root_outgroup", "coalescent", "clock_rate", "clock_std_dev",
+                    "clock_filter_iqd", "date_inference", "date_confidence"]
+
+
+def _spin(lo: int, hi: int, none_text: str = "") -> QSpinBox:
+    sp = QSpinBox()
+    sp.setRange(lo, hi)
+    if none_text:
+        sp.setSpecialValueText(none_text)
+    return sp
+
+
+def _combo(items, editable: bool = False) -> QComboBox:
+    cb = QComboBox()
+    cb.setEditable(editable)
+    cb.addItems(items)
+    return cb
+
+
+# ----------------------------------------------------------------- main window
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(APP_TITLE)
+        self.resize(1150, 800)
+        self.project_path: str | None = None
+        self.fields: Dict[str, QWidget] = {}
+        self.proc: QProcess | None = None
+        self.auspice_proc: QProcess | None = None
+        self.queue: List[Tuple[int, Step]] = []
+        self.current: Step | None = None
+        self.current_index = 0
+        self.all_steps: List[Step] = []
+        self.settings = QSettings("AugurGUI", "AugurGUI")
+        self._loading_settings = False
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._tab_inputs(), "1. Project and files")
+        self.builder = MetadataBuilder(
+            get_fasta=lambda: self.fields["sequences"].text(),
+            use_metadata=lambda p: (self.fields["metadata"].setText(p),
+                                    self.statusBar().showMessage("Metadata file set on the Project tab", 5000)),
+            use_sequences=lambda p: self.fields["sequences"].setText(p),
+            get_output_dir=lambda: self.fields["output_dir"].text(),
+            set_geo=self._set_geo,
+        )
+        self.tabs.addTab(self.builder, "2. Metadata builder")
+        self.tabs.addTab(self._tab_filter(), "3. Filter")
+        self.tabs.addTab(self._tab_tree(), "4. Tree and clock")
+        self.tabs.addTab(self._tab_export(), "5. Traits and export")
+        self.tabs.addTab(self._tab_run(), "6. Run and view")
+        self.setCentralWidget(self.tabs)
+        self._build_menu()
+        self.load_settings(self._apply_refine_prefs(ProjectSettings.defaults_for("virus")))
+        self._autodetect_augur()
+        self.tabs.currentChanged.connect(self._tab_changed)
+        self.statusBar().showMessage("Ready")
+
+    # ---------------------------------------------------------- menu
+    def _build_menu(self):
+        m = self.menuBar().addMenu("&File")
+        for text, slot, sc in [("New project", self.new_project, "Ctrl+N"),
+                               ("Open project…", self.open_project, "Ctrl+O"),
+                               ("Save project", self.save_project, "Ctrl+S"),
+                               ("Save project as…", lambda: self.save_project(True), "Ctrl+Shift+S")]:
+            a = QAction(text, self)
+            a.setShortcut(sc)
+            a.triggered.connect(slot)
+            m.addAction(a)
+        m.addSeparator()
+        a = QAction("Open tree in SmartPhylo…", self)
+        a.triggered.connect(self.open_tree_in_smartphylo)
+        m.addAction(a)
+        m.addSeparator()
+        a = QAction("Quit", self)
+        a.setShortcut("Ctrl+Q")
+        a.triggered.connect(self.close)
+        m.addAction(a)
+
+        r = self.menuBar().addMenu("&Run")
+        for text, slot in [("Run all steps", lambda: self.start_run(0)),
+                           ("Run from selected step", self.run_from_selected),
+                           ("Cancel run", self.stop_run),
+                           ("Export commands as script…", self.save_script),
+                           ("View tree in Auspice", self.view_auspice)]:
+            a = QAction(text, self)
+            a.triggered.connect(slot)
+            r.addAction(a)
+
+        st = self.menuBar().addMenu("&Settings")
+        a = QAction("SmartPhylo location…", self)
+        a.triggered.connect(self.choose_smartphylo)
+        st.addAction(a)
+        a = QAction("Use bundled SmartPhylo", self)
+        a.triggered.connect(self.reset_smartphylo)
+        st.addAction(a)
+
+        h = self.menuBar().addMenu("&Help")
+        for text, url in [("Augur documentation", "https://docs.nextstrain.org/projects/augur/en/stable/"),
+                          ("Preparing metadata", "https://docs.nextstrain.org/projects/augur/en/stable/faq/metadata.html")]:
+            a = QAction(text, self)
+            a.triggered.connect(lambda _=False, u=url: webbrowser.open(u))
+            h.addAction(a)
+
+    # ---------------------------------------------------------- tab 1
+    def _tab_inputs(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+
+        g = QGroupBox("Project")
+        f = QFormLayout(g)
+        self._add(f, "name", "Build name", QLineEdit())
+        org = QWidget()
+        oh = QHBoxLayout(org)
+        oh.setContentsMargins(0, 0, 0, 0)
+        self.rb_virus = QRadioButton("Virus (raw genomes, aligned to reference)")
+        self.rb_bact = QRadioButton("Bacteria (pre-made core-genome SNP alignment)")
+        self.org_group = QButtonGroup(self)
+        self.org_group.addButton(self.rb_virus)
+        self.org_group.addButton(self.rb_bact)
+        oh.addWidget(self.rb_virus)
+        oh.addWidget(self.rb_bact)
+        oh.addStretch()
+        self.rb_virus.toggled.connect(self._organism_changed)
+        f.addRow("Organism", org)
+        self.org_hint = QLabel()
+        self.org_hint.setWordWrap(True)
+        self.org_hint.setStyleSheet("color: #666;")
+        f.addRow("", self.org_hint)
+        self._add(f, "output_dir", "Output folder", PathPicker("dir"))
+        aug = QWidget()
+        ah = QHBoxLayout(aug)
+        ah.setContentsMargins(0, 0, 0, 0)
+        self.fields["augur_cmd"] = PathPicker("file")
+        btn = QPushButton("Check")
+        btn.clicked.connect(self.check_augur)
+        ah.addWidget(self.fields["augur_cmd"], 1)
+        ah.addWidget(btn)
+        f.addRow("augur command", aug)
+        self._add(f, "threads", "CPU threads", _spin(1, 256))
+        v.addWidget(g)
+
+        g = QGroupBox("Input files")
+        f = QFormLayout(g)
+        self.seq_label = QLabel()
+        self.fields["sequences"] = PathPicker("file", FASTA_F)
+        f.addRow(self.seq_label, self.fields["sequences"])
+        meta = QWidget()
+        mh = QHBoxLayout(meta)
+        mh.setContentsMargins(0, 0, 0, 0)
+        self.fields["metadata"] = PathPicker("file", TSV_F)
+        self.fields["metadata"].edit.textChanged.connect(self._metadata_changed)
+        btn = QPushButton("Build one…")
+        btn.setToolTip("Open the metadata builder")
+        btn.clicked.connect(lambda: self.tabs.setCurrentIndex(1))
+        mh.addWidget(self.fields["metadata"], 1)
+        mh.addWidget(btn)
+        f.addRow("Metadata (TSV/CSV) *", meta)
+        self._add(f, "metadata_id_column", "Strain name column", QLineEdit())
+        self.ref_label = QLabel()
+        self.fields["reference"] = PathPicker("file", GB_F)
+        f.addRow(self.ref_label, self.fields["reference"])
+        self._add(f, "exclude_file", "Exclude list (optional)", PathPicker("file", "Text (*.txt);;All files (*)"))
+        self._add(f, "clades_file", "clades.tsv (optional)", PathPicker("file", TSV_F))
+        self._add(f, "auspice_config", "auspice_config.json (optional)", PathPicker("file", JSON_F))
+        self._add(f, "lat_longs", "lat_longs.tsv (optional)", PathPicker("file", TSV_F))
+        self._add(f, "colors", "colors.tsv (optional)", PathPicker("file", TSV_F))
+        v.addWidget(g)
+
+        g = QGroupBox("Check data before running")
+        gv = QVBoxLayout(g)
+        btn = QPushButton("Check FASTA against metadata")
+        btn.clicked.connect(self.run_data_check)
+        self.check_out = QPlainTextEdit()
+        self.check_out.setReadOnly(True)
+        self.check_out.setMaximumHeight(110)
+        self.meta_table = QTableView()
+        self.meta_table.setMinimumHeight(140)
+        gv.addWidget(btn)
+        gv.addWidget(self.check_out)
+        gv.addWidget(QLabel("Metadata preview (first 200 rows)"))
+        gv.addWidget(self.meta_table)
+        v.addWidget(g, 1)
+        return w
+
+    def _set_geo(self, lat_longs: str, columns: str):
+        self.fields["lat_longs"].setText(lat_longs)
+        self.fields["geo_resolutions"].setText(columns)
+        traits = self.fields["trait_columns"].text().split()
+        for c in columns.split():
+            if c not in traits and c != "country":
+                traits.append(c)
+        self.fields["trait_columns"].setText(" ".join(traits))
+        self.statusBar().showMessage("Map locations and traits updated", 5000)
+
+    # ---------------------------------------------------------- tab 3
+    def _tab_filter(self) -> QWidget:
+        w = QWidget()
+        f = QFormLayout(w)
+        self._add(f, "run_filter", "", QCheckBox("Run filtering (index + filter)"))
+        self._add(f, "min_date", "Earliest date (e.g. 2020-01-01)", QLineEdit())
+        self._add(f, "max_date", "Latest date", QLineEdit())
+        self._add(f, "min_length", "Minimum length (bp)", _spin(0, 100_000_000, "Not set"))
+        self._add(f, "group_by", "Group by (e.g. country year month)", QLineEdit())
+        self._add(f, "sequences_per_group", "Sequences per group", _spin(0, 1_000_000, "Not set"))
+        self._add(f, "subsample_max", "Maximum sequences in total", _spin(0, 10_000_000, "Not set"))
+        note = QLabel("If both per-group and total limits are set, the per-group limit is used.")
+        note.setStyleSheet("color: #666;")
+        f.addRow(note)
+        return w
+
+    # ---------------------------------------------------------- tab 4
+    def _tab_tree(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+
+        g = QGroupBox("Alignment and tree")
+        f = QFormLayout(g)
+        self.fill_gaps_cb = QCheckBox("Fill end gaps with N (--fill-gaps)")
+        self._add(f, "fill_gaps", "", self.fill_gaps_cb)
+        self._add(f, "tree_method", "Tree method", _combo(["iqtree", "fasttree", "raxml"]))
+        self._add(f, "tree_substitution_model", "Substitution model (blank = default)", QLineEdit())
+        v.addWidget(g)
+
+        g = QGroupBox("Refine — Time tree (TreeTime)")
+        f = QFormLayout(g)
+        self._add(f, "timetree", "", QCheckBox("Enable time tree (molecular-clock dating; needs sampling dates)"))
+        self.date_hint = QLabel("")
+        self.date_hint.setWordWrap(True)
+        self.date_hint.setStyleSheet("color: #a15c00;")
+        f.addRow("", self.date_hint)
+        rw = QWidget()
+        rh = QHBoxLayout(rw)
+        rh.setContentsMargins(0, 0, 0, 0)
+        self.fields["root"] = _combo(ROOT_MODES)
+        self.fields["root_outgroup"] = QLineEdit()
+        self.fields["root_outgroup"].setPlaceholderText("outgroup tip name(s), separated by spaces")
+        rh.addWidget(self.fields["root"])
+        rh.addWidget(self.fields["root_outgroup"], 1)
+        f.addRow("Root", rw)
+        self._add(f, "coalescent", "Coalescent (opt, skyline or a number = Tc)",
+                  _combo(COALESCENT_PRESETS, editable=True))
+        self._add(f, "clock_rate", "Clock rate, subs/site/year", QLineEdit())
+        self.fields["clock_rate"].setPlaceholderText("empty = estimate from the data, e.g. 0.0008 to fix it")
+        self._add(f, "clock_std_dev", "Clock rate std. dev. (optional)", QLineEdit())
+        self.fields["clock_std_dev"].setPlaceholderText("only with a fixed clock rate, e.g. 0.0002")
+        self._add(f, "clock_filter_iqd", "Clock filter (IQD)", _spin(0, 20, "Off"))
+        self._add(f, "date_inference", "Date inference", _combo(["marginal", "joint"]))
+        self.fields["date_inference"].setToolTip("marginal gives confidence intervals; joint is faster")
+        self._add(f, "date_confidence", "", QCheckBox("Date confidence (95% intervals for node dates)"))
+        self.fields["timetree"].toggled.connect(self._timetree_toggled)
+        self.fields["root"].currentTextChanged.connect(self._root_changed)
+        v.addWidget(g)
+
+        g = QGroupBox("Ancestral reconstruction and translation")
+        f = QFormLayout(g)
+        self._add(f, "run_ancestral", "", QCheckBox("Reconstruct ancestral sequences and mutations"))
+        self._add(f, "inference", "Inference", _combo(["joint", "marginal"]))
+        self._add(f, "run_translate", "", QCheckBox("Translate to amino acids (needs GenBank reference with CDS)"))
+        v.addWidget(g)
+        v.addStretch()
+        return w
+
+    # ---------------------------------------------------------- tab 5
+    def _tab_export(self) -> QWidget:
+        w = QWidget()
+        f = QFormLayout(w)
+        self._add(f, "trait_columns", "Trait columns (e.g. country region host)", QLineEdit())
+        self._add(f, "trait_confidence", "", QCheckBox("Include confidence (--confidence)"))
+        self._add(f, "color_by_metadata", "Extra columns to colour by", QLineEdit())
+        self._add(f, "title", "Title shown in Auspice", QLineEdit())
+        self._add(f, "geo_resolutions", "Columns shown on map (e.g. division country)", QLineEdit())
+        note = QLabel("Map columns need coordinates in lat_longs.tsv (make one in the Metadata builder) "
+                      "and should also be listed as trait columns.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #666;")
+        f.addRow(note)
+        return w
+
+    # ---------------------------------------------------------- tab 6
+    def _tab_run(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        bar = QHBoxLayout()
+        self.btn_run = QPushButton("▶ Run all")
+        self.btn_run_from = QPushButton("▶ Run from selected step")
+        self.btn_stop = QPushButton("■ Cancel")
+        self.btn_stop.setEnabled(False)
+        btn_script = QPushButton("Export as .sh script")
+        btn_open = QPushButton("Open output folder")
+        self.btn_view = QPushButton("View tree in Auspice")
+        self.btn_run.clicked.connect(lambda: self.start_run(0))
+        self.btn_run_from.clicked.connect(self.run_from_selected)
+        self.btn_stop.clicked.connect(self.stop_run)
+        btn_script.clicked.connect(self.save_script)
+        btn_open.clicked.connect(self.open_output)
+        self.btn_view.clicked.connect(self.view_auspice)
+        for b in (self.btn_run, self.btn_run_from, self.btn_stop, btn_script, btn_open, self.btn_view):
+            bar.addWidget(b)
+        bar.addStretch()
+        v.addLayout(bar)
+
+        split = QSplitter(Qt.Horizontal)
+        self.step_list = QListWidget()
+        self.step_list.setMinimumWidth(240)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        mono = QFont("Monospace")
+        mono.setStyleHint(QFont.TypeWriter)
+        self.log.setFont(mono)
+        split.addWidget(self.step_list)
+        split.addWidget(self.log)
+        split.setStretchFactor(1, 1)
+        v.addWidget(split, 1)
+
+        res = QGroupBox("Results")
+        rf = QFormLayout(res)
+        self.res_clock = QLabel("—")
+        self.res_root = QLabel("—")
+        self.res_root.setWordWrap(True)
+        self.res_json = QLabel("—")
+        self.res_json.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        for lab in (self.res_clock, self.res_root):
+            lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        rf.addRow("Clock rate", self.res_clock)
+        rf.addRow("Root date", self.res_root)
+        rf.addRow("Auspice JSON", self.res_json)
+        self.btn_smartphylo = QPushButton("Open in SmartPhylo")
+        self.btn_smartphylo.setToolTip("Opens the result in SmartPhylo in your web browser (offline, nothing is uploaded)")
+        self.btn_smartphylo.setEnabled(False)
+        self.btn_smartphylo.clicked.connect(self.open_run_in_smartphylo)
+        rf.addRow("", self.btn_smartphylo)
+        v.addWidget(res)
+        hint = QLabel("Steps already completed show a tick. After fixing an error, select the failed step "
+                      "and use 'Run from selected step'.")
+        hint.setStyleSheet("color: #666;")
+        v.addWidget(hint)
+        return w
+
+    # ---------------------------------------------------------- binding
+    def _add(self, form: QFormLayout, key: str, label: str, widget: QWidget):
+        self.fields[key] = widget
+        form.addRow(label, widget)
+
+    def collect_settings(self) -> ProjectSettings:
+        s = ProjectSettings()
+        for key, wdg in self.fields.items():
+            if isinstance(wdg, (QLineEdit, PathPicker)):
+                setattr(s, key, wdg.text().strip())
+            elif isinstance(wdg, QCheckBox):
+                setattr(s, key, wdg.isChecked())
+            elif isinstance(wdg, QSpinBox):
+                setattr(s, key, wdg.value())
+            elif isinstance(wdg, QComboBox):
+                setattr(s, key, wdg.currentText().strip())
+        s.organism = "virus" if self.rb_virus.isChecked() else "bacteria"
+        if not s.name:
+            s.name = "my_build"
+        return s
+
+    def load_settings(self, s: ProjectSettings):
+        self._loading_settings = True
+        for key, wdg in self.fields.items():
+            val = getattr(s, key)
+            if isinstance(wdg, (QLineEdit, PathPicker)):
+                wdg.setText(str(val))
+            elif isinstance(wdg, QCheckBox):
+                wdg.setChecked(bool(val))
+            elif isinstance(wdg, QSpinBox):
+                wdg.setValue(int(val))
+            elif isinstance(wdg, QComboBox):
+                i = wdg.findText(str(val))
+                if i >= 0:
+                    wdg.setCurrentIndex(i)
+                elif wdg.isEditable():
+                    wdg.setEditText(str(val))
+        self._loading_org = True
+        (self.rb_virus if s.organism == "virus" else self.rb_bact).setChecked(True)
+        self._loading_org = False
+        self._loading_settings = False
+        self._update_org_labels()
+        self._timetree_toggled()
+        self._root_changed()
+        self._metadata_changed(self.fields["metadata"].text())
+
+    # ---------------------------------------------------------- time tree helpers
+    def _timetree_toggled(self, *_):
+        on = self.fields["timetree"].isChecked()
+        for k in ("coalescent", "clock_rate", "clock_std_dev", "clock_filter_iqd", "date_inference",
+                  "date_confidence"):
+            self.fields[k].setEnabled(on)
+
+    def _root_changed(self, *_):
+        self.fields["root_outgroup"].setEnabled(self.fields["root"].currentText() == "outgroup")
+
+    def _metadata_changed(self, path: str):
+        """Turn the time tree on/off depending on whether the metadata has a 'date' column."""
+        path = (path or "").strip()
+        if not os.path.isfile(path):
+            self.date_hint.setText("")
+            return
+        try:
+            cols, _ = read_metadata(path, limit=0)
+        except Exception:  # noqa: BLE001
+            return
+        if "date" not in cols:
+            self.date_hint.setText("The metadata has no 'date' column, so the time tree is off.")
+            if not self._loading_settings:
+                self.fields["timetree"].setChecked(False)
+        else:
+            self.date_hint.setText("")
+            if not self._loading_settings and self.rb_virus.isChecked():
+                self.fields["timetree"].setChecked(True)
+
+    def _apply_refine_prefs(self, s: ProjectSettings) -> ProjectSettings:
+        """Last-used refine options (QSettings) for new projects."""
+        types = {f.name: type(getattr(s, f.name)) for f in dc_fields(s)}
+        for k in REFINE_PREF_KEYS:
+            v = self.settings.value(f"refine/{k}")
+            if v is None:
+                continue
+            try:
+                if types[k] is bool:
+                    v = str(v).lower() in ("true", "1", "yes")
+                elif types[k] is int:
+                    v = int(v)
+                else:
+                    v = str(v)
+            except (TypeError, ValueError):
+                continue
+            if k == "root" and v not in ROOT_MODES:
+                continue
+            setattr(s, k, v)
+        return s
+
+    def _save_refine_prefs(self):
+        s = self.collect_settings()
+        for k in REFINE_PREF_KEYS:
+            self.settings.setValue(f"refine/{k}", getattr(s, k))
+
+    def _organism_changed(self):
+        if getattr(self, "_loading_org", False):
+            return
+        org = "virus" if self.rb_virus.isChecked() else "bacteria"
+        d = ProjectSettings.defaults_for(org)
+        for key in ("timetree", "run_translate", "clock_filter_iqd", "fill_gaps"):
+            wdg = self.fields[key]
+            if isinstance(wdg, QCheckBox):
+                wdg.setChecked(getattr(d, key))
+            else:
+                wdg.setValue(getattr(d, key))
+        self._update_org_labels()
+
+    def _update_org_labels(self):
+        virus = self.rb_virus.isChecked()
+        self.seq_label.setText("Raw genomes (FASTA) *" if virus else "SNP / core-genome alignment (FASTA) *")
+        self.ref_label.setText("Reference (GenBank) *" if virus else "Reference (GenBank, for translation)")
+        self.fill_gaps_cb.setEnabled(virus)
+        self.org_hint.setText(
+            "Virus: give whole genomes; they are aligned to the reference with MAFFT."
+            if virus else
+            "Bacteria: prepare a core-genome SNP alignment first (e.g. Snippy + snippy-core, or Parsnp). "
+            "The align step is skipped. Time-tree is off by default because temporal signal in bacteria is "
+            "often weak — turn it on if dates are reliable and you know the clock rate.")
+
+    def _autodetect_augur(self):
+        if self.fields["augur_cmd"].text() in ("", "augur"):
+            found = shutil.which("augur")
+            if found:
+                self.fields["augur_cmd"].setText(found)
+
+    # ---------------------------------------------------------- project files
+    def new_project(self):
+        self.project_path = None
+        self.load_settings(self._apply_refine_prefs(ProjectSettings.defaults_for("virus")))
+        self._autodetect_augur()
+        self.setWindowTitle(APP_TITLE)
+
+    def open_project(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open project", os.path.expanduser("~"), PROJECT_EXT)
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as fh:
+                self.load_settings(ProjectSettings.from_json(fh.read()))
+        except Exception as e:
+            QMessageBox.critical(self, APP_TITLE, f"Couldn't open the project:\n{e}")
+            return
+        self.project_path = path
+        self.setWindowTitle(f"{APP_TITLE} — {os.path.basename(path)}")
+
+    def save_project(self, save_as: bool = False):
+        if save_as or not self.project_path:
+            s = self.collect_settings()
+            start = os.path.join(s.output_dir or os.path.expanduser("~"), f"{s.name}.augurgui.json")
+            path, _ = QFileDialog.getSaveFileName(self, "Save project", start, PROJECT_EXT)
+            if not path:
+                return
+            if not path.endswith(".augurgui.json"):
+                path += ".augurgui.json"
+            self.project_path = path
+        with open(self.project_path, "w", encoding="utf-8") as fh:
+            fh.write(self.collect_settings().to_json())
+        self.setWindowTitle(f"{APP_TITLE} — {os.path.basename(self.project_path)}")
+        self.statusBar().showMessage("Project saved", 4000)
+
+    # ---------------------------------------------------------- checks
+    def _augur_env(self, augur_cmd: str) -> QProcessEnvironment:
+        """Put augur's folder first on PATH so mafft/iqtree from the same conda env are found."""
+        env = QProcessEnvironment.systemEnvironment()
+        d = os.path.dirname(augur_cmd)
+        if d:
+            env.insert("PATH", d + os.pathsep + env.value("PATH", ""))
+        return env
+
+    def check_augur(self):
+        cmd = self.fields["augur_cmd"].text() or "augur"
+        p = QProcess(self)
+        p.setProcessEnvironment(self._augur_env(cmd))
+        p.start(cmd, ["--version"])
+        if not p.waitForFinished(30000) or p.exitCode() != 0:
+            QMessageBox.warning(self, APP_TITLE,
+                                "Couldn't run augur.\nCheck that it's installed and that you chose the augur "
+                                "file inside the right conda environment.")
+            return
+        ver = bytes(p.readAllStandardOutput()).decode().strip()
+        path = self._augur_env(cmd).value("PATH")
+        extra = ""
+        if not shutil.which("mafft", path=path):
+            extra += "\n⚠️ mafft not found (needed for virus mode)"
+        if not (shutil.which("iqtree2", path=path) or shutil.which("iqtree", path=path)):
+            extra += "\n⚠️ iqtree not found"
+        QMessageBox.information(self, APP_TITLE, f"Found {ver}{extra}")
+
+    def run_data_check(self):
+        s = self.collect_settings()
+        if not (os.path.isfile(s.sequences) and os.path.isfile(s.metadata)):
+            self.check_out.setPlainText("Choose a FASTA file and a metadata file first.")
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            report = check_inputs(s.sequences, s.metadata, s.metadata_id_column)
+            self.check_out.setPlainText(report.to_text())
+            cols, rows = read_metadata(s.metadata, limit=200)
+            model = QStandardItemModel(len(rows), len(cols))
+            model.setHorizontalHeaderLabels(cols)
+            for r, row in enumerate(rows):
+                for c, col in enumerate(cols):
+                    model.setItem(r, c, QStandardItem(row.get(col) or ""))
+            self.meta_table.setModel(model)
+            self.meta_table.resizeColumnsToContents()
+        except Exception as e:
+            self.check_out.setPlainText(f"Couldn't read the files: {e}")
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    # ---------------------------------------------------------- run
+    def _refresh_steps(self) -> List[Step]:
+        s = self.collect_settings()
+        self.all_steps = build_steps(s) if s.output_dir else []
+        self.step_list.clear()
+        for st in self.all_steps:
+            done = all(os.path.exists(o) for o in st.outputs)
+            self.step_list.addItem(QListWidgetItem(("✅ " if done else "⬜ ") + st.title))
+        self._update_results()
+        return self.all_steps
+
+    def run_from_selected(self):
+        self.start_run(max(self.step_list.currentRow(), 0))
+
+    def start_run(self, start_index: int = 0):
+        if self.proc and self.proc.state() != QProcess.NotRunning:
+            return
+        s = self.collect_settings()
+        errs = validate_settings(s)
+        if errs:
+            QMessageBox.warning(self, APP_TITLE, "Can't run yet:\n• " + "\n• ".join(errs))
+            return
+        self._save_refine_prefs()
+        self.tabs.setCurrentIndex(RUN_TAB)
+        steps = self._refresh_steps()
+        os.makedirs(os.path.join(s.output_dir, "results"), exist_ok=True)
+        os.makedirs(os.path.join(s.output_dir, "auspice"), exist_ok=True)
+        # keep the settings and commands next to the results for traceability
+        with open(os.path.join(s.output_dir, "run_settings.augurgui.json"), "w", encoding="utf-8") as fh:
+            fh.write(s.to_json())
+        with open(os.path.join(s.output_dir, "run_commands.sh"), "w", encoding="utf-8") as fh:
+            fh.write(shell_preview(steps))
+        self.queue = list(enumerate(steps))[start_index:]
+        self.log.clear()
+        self._set_running(True)
+        self._env = self._augur_env(s.augur_cmd)
+        self._next_step()
+
+    def _next_step(self):
+        if not self.queue:
+            self._set_running(False)
+            self._log("\n=== All steps finished ===", "#2e7d32")
+            self.statusBar().showMessage("Done — click 'View tree in Auspice' to see the result")
+            return
+        idx, st = self.queue.pop(0)
+        self.current_index, self.current = idx, st
+        self.step_list.item(idx).setText("⏳ " + st.title)
+        self.step_list.setCurrentRow(idx)
+        self._log(f"\n=== {st.title} ===", "#1565c0")
+        self._log("$ " + as_text(st.args), "#555555")
+        self.proc = QProcess(self)
+        self.proc.setProcessEnvironment(self._env)
+        self.proc.setProcessChannelMode(QProcess.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(self._read_output)
+        self.proc.finished.connect(self._step_finished)
+        self.proc.errorOccurred.connect(self._proc_error)
+        self.proc.start(st.args[0], st.args[1:])
+        self.statusBar().showMessage(f"Running: {st.title}")
+
+    def _read_output(self):
+        data = bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
+        self.log.moveCursor(QTextCursor.End)
+        self.log.insertPlainText(data)
+        self.log.ensureCursorVisible()
+
+    def _step_finished(self, code: int, status):
+        st = self.current
+        if code == 0 and status == QProcess.NormalExit:
+            self.step_list.item(self.current_index).setText("✅ " + st.title)
+            if st.key in ("refine", "export"):
+                self._update_results(log=st.key == "refine")
+            self._next_step()
+        else:
+            self.step_list.item(self.current_index).setText("❌ " + st.title)
+            self._log(f"Step failed (exit code {code}). Read the messages above, fix the problem, "
+                      "then select this step and click 'Run from selected step'.", "#c62828")
+            self.queue = []
+            self._set_running(False)
+            self.statusBar().showMessage("A step failed")
+
+    def _proc_error(self, err):
+        if err == QProcess.FailedToStart:
+            self._log("Couldn't start the command. Check the augur path on the Project tab.", "#c62828")
+            self.queue = []
+            self._set_running(False)
+
+    def stop_run(self):
+        self.queue = []
+        if self.proc and self.proc.state() != QProcess.NotRunning:
+            self.proc.kill()
+            self._log("Cancelled by user", "#c62828")
+
+    def _set_running(self, running: bool):
+        self.btn_run.setEnabled(not running)
+        self.btn_run_from.setEnabled(not running)
+        self.btn_stop.setEnabled(running)
+
+    def _log(self, text: str, color: str = "#000000"):
+        self.log.appendHtml(f'<span style="color:{color}">{_html(text)}</span>')
+
+    # ---------------------------------------------------------- outputs
+    def save_script(self):
+        s = self.collect_settings()
+        if not s.output_dir:
+            QMessageBox.information(self, APP_TITLE, "Choose an output folder first.")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save script",
+                                              os.path.join(s.output_dir, f"{s.name}.sh"), "Shell (*.sh)")
+        if path:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(shell_preview(build_steps(s)))
+            self.statusBar().showMessage(f"Saved {path}", 4000)
+
+    def open_output(self):
+        d = self.collect_settings().output_dir
+        if d and os.path.isdir(d):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(d))
+
+    def view_auspice(self):
+        s = self.collect_settings()
+        auspice_dir = os.path.join(s.output_dir, "auspice")
+        out_json = os.path.join(auspice_dir, f"{s.name}.json")
+        if not os.path.isfile(out_json):
+            QMessageBox.information(self, APP_TITLE, "No results yet — run through the export step first.")
+            return
+        auspice = shutil.which("auspice", path=self._augur_env(s.augur_cmd).value("PATH"))
+        if auspice:
+            if not (self.auspice_proc and self.auspice_proc.state() != QProcess.NotRunning):
+                self.auspice_proc = QProcess(self)
+                self.auspice_proc.start(auspice, ["view", "--datasetDir", auspice_dir])
+            QTimer.singleShot(3000, lambda: webbrowser.open(f"http://localhost:4000/{s.name}"))
+            self.statusBar().showMessage("Opening Auspice in your browser…", 5000)
+        else:
+            QMessageBox.information(
+                self, APP_TITLE,
+                "Auspice isn't installed on this computer.\n\nI'll open auspice.us and the output folder — "
+                f"drag {s.name}.json onto the page.\n(The file is processed in your browser, not uploaded.)")
+            webbrowser.open("https://auspice.us")
+            QDesktopServices.openUrl(QUrl.fromLocalFile(auspice_dir))
+
+    # ---------------------------------------------------------- results panel
+    def _update_results(self, log: bool = False):
+        s = self.collect_settings()
+        if not s.output_dir:
+            return
+        js = auspice_json_path(s)
+        has_json = os.path.isfile(js)
+        self.btn_smartphylo.setEnabled(has_json)
+        self.res_json.setText(js if has_json else "—")
+        node = refine_node_data_path(s)
+        if not os.path.isfile(node):
+            self.res_clock.setText("—")
+            self.res_root.setText("—")
+            return
+        try:
+            r = read_refine_summary(node, refine_tree_path(s))
+        except (OSError, ValueError) as e:
+            self.res_clock.setText("—")
+            self.res_root.setText(f"Couldn't read {os.path.basename(node)}: {e}")
+            return
+        self.res_clock.setText(r.clock_text(fixed=bool(s.clock_rate)) if r.timetree else "— (no time tree)")
+        self.res_root.setText(r.root_text())
+        if log and r.timetree:
+            self._log(f"Clock rate: {self.res_clock.text()} · Root date: {self.res_root.text()}", "#2e7d32")
+
+    # ---------------------------------------------------------- SmartPhylo
+    def _smartphylo(self) -> Optional[str]:
+        p = smartphylo_path(str(self.settings.value("smartphylo/path", "") or ""))
+        if p is None:
+            QMessageBox.critical(self, APP_TITLE,
+                                 "SmartPhylo.html wasn't found.\n\nChoose it with Settings → SmartPhylo location….")
+            return None
+        return str(p)
+
+    def open_run_in_smartphylo(self):
+        s = self.collect_settings()
+        js = auspice_json_path(s)
+        if not os.path.isfile(js):
+            QMessageBox.information(self, APP_TITLE, "No Auspice JSON yet — run through the export step first.")
+            self._update_results()
+            return
+        meta = s.metadata if s.metadata.lower().endswith((".tsv", ".csv", ".txt")) and os.path.isfile(s.metadata) \
+            else None
+        self._open_in_smartphylo(js, s.output_dir, meta)
+
+    def open_tree_in_smartphylo(self):
+        start = self.collect_settings().output_dir or os.path.expanduser("~")
+        path, _ = QFileDialog.getOpenFileName(self, "Open tree in SmartPhylo", start, TREE_F)
+        if path:
+            self._open_in_smartphylo(path, os.path.dirname(path), None)
+
+    def _open_in_smartphylo(self, tree: str, out_dir: str, metadata: Optional[str]):
+        sp = self._smartphylo()
+        if not sp:
+            return
+        page = None
+        for target in (out_dir, tempfile.gettempdir()):   # fall back to a temp folder if out_dir is read-only
+            try:
+                page = open_in_smartphylo(sp, tree, out_dir=target, metadata_file=metadata, open_browser=False)
+                break
+            except FileNotFoundError as e:
+                QMessageBox.warning(self, APP_TITLE, f"File not found:\n{e.filename or tree}")
+                return
+            except PermissionError:
+                continue
+            except UnicodeDecodeError:
+                QMessageBox.warning(self, APP_TITLE, f"{os.path.basename(tree)} isn't a text tree file "
+                                    "(Auspice JSON, Nexus or Newick).")
+                return
+            except ValueError as e:   # too large, or not a SmartPhylo page
+                QMessageBox.warning(self, APP_TITLE, str(e))
+                return
+            except OSError as e:
+                QMessageBox.warning(self, APP_TITLE, f"Couldn't write the SmartPhylo page:\n{e}")
+                return
+        if page is None:
+            QMessageBox.warning(self, APP_TITLE, "Couldn't write the SmartPhylo page: no writable folder.")
+            return
+        try:
+            opened = webbrowser.open(page.resolve().as_uri())
+        except webbrowser.Error:
+            opened = False
+        if not opened:
+            QMessageBox.warning(self, APP_TITLE, "No web browser could be opened. The page was saved here — "
+                                f"open it in any browser:\n{page}")
+            return
+        self.statusBar().showMessage(f"Opened {page.name} in your browser", 6000)
+
+    def choose_smartphylo(self):
+        cur = str(self.settings.value("smartphylo/path", "") or "") or str(bundled_smartphylo() or "")
+        path, _ = QFileDialog.getOpenFileName(self, "Choose SmartPhylo.html", os.path.dirname(cur) or
+                                              os.path.expanduser("~"), "HTML (*.html *.htm)")
+        if path:
+            self.settings.setValue("smartphylo/path", path)
+            self.statusBar().showMessage(f"SmartPhylo: {path}", 6000)
+
+    def reset_smartphylo(self):
+        self.settings.remove("smartphylo/path")
+        b = bundled_smartphylo()
+        self.statusBar().showMessage(f"SmartPhylo: bundled copy ({b})" if b else
+                                     "Bundled SmartPhylo.html not found", 6000)
+
+    # ---------------------------------------------------------- misc
+    def _tab_changed(self, i: int):
+        if i == RUN_TAB and not self.btn_stop.isEnabled():
+            self._refresh_steps()
+
+    def closeEvent(self, e):
+        if self.proc and self.proc.state() != QProcess.NotRunning:
+            if QMessageBox.question(self, APP_TITLE, "A run is in progress. Stop it and quit?") != QMessageBox.Yes:
+                e.ignore()
+                return
+            self.proc.kill()
+        if self.auspice_proc and self.auspice_proc.state() != QProcess.NotRunning:
+            self.auspice_proc.kill()
+        self._save_refine_prefs()
+        super().closeEvent(e)
+
+
+def _html(t: str) -> str:
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_TITLE)
+    win = MainWindow()
+    win.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,79 @@
+# Thai provinces. Coordinates: nextstrain/ncov defaults/lat_longs.tsv (MIT), except where 'source' says otherwise.
+name_en	name_th	region_th	health_region	lat	long	source	aliases
+Bangkok	กรุงเทพมหานคร	Central	13	13.79847	100.59083	nextstrain/ncov	Krung Thep;Krung Thep Maha Nakhon;BKK;กทม;กรุงเทพ;กรุงเทพฯ
+Amnat Charoen	อำนาจเจริญ	Northeastern	10	15.99495	104.73286	nextstrain/ncov	Amnatcharoen
+Ang Thong	อ่างทอง	Central	4	14.64952	100.31704	nextstrain/ncov	Angthong
+Bueng Kan	บึงกาฬ	Northeastern	8	18.36586	103.65116	nextstrain/ncov	Buengkan;Bungkan;Bueng Kal
+Buriram	บุรีรัมย์	Northeastern	9	14.99557	103.10792	nextstrain/ncov	Buri Ram
+Chachoengsao	ฉะเชิงเทรา	Eastern	6	13.60932	101.54672	nextstrain/ncov	Chachoengsau
+Chai Nat	ชัยนาท	Central	3	15.18533	100.12506	nextstrain/ncov	Chainat
+Chaiyaphum	ชัยภูมิ	Northeastern	9	16.27203	101.71538	nextstrain/ncov	Chaiyapum
+Chanthaburi	จันทบุรี	Eastern	6	12.90810	102.01591	nextstrain/ncov	Chantaburi;Chanthaburee
+Chiang Mai	เชียงใหม่	Northern	1	18.78828	98.98681	nextstrain/ncov	Chiangmai
+Chiang Rai	เชียงราย	Northern	1	19.75895	99.67346	nextstrain/ncov	Chiangrai
+Chonburi	ชลบุรี	Eastern	6	13.18571	101.12108	nextstrain/ncov	Chon Buri
+Chumphon	ชุมพร	Southern	11	10.49389	99.18000	Wikipedia: Chumphon	Chumpon
+Kalasin	กาฬสินธุ์	Northeastern	7	16.43201	103.50693	nextstrain/ncov	
+Kamphaeng Phet	กำแพงเพชร	Central	3	16.41836	99.61116	nextstrain/ncov	Kamphaengphet;Kampaeng Phet
+Kanchanaburi	กาญจนบุรี	Western	5	14.44019	99.26767	nextstrain/ncov	Kanchana Buri
+Khon Kaen	ขอนแก่น	Northeastern	7	16.60224	102.63529	nextstrain/ncov	Khonkaen
+Krabi	กระบี่	Southern	11	8.11117	99.10973	nextstrain/ncov	
+Lampang	ลำปาง	Northern	1	18.67997	99.73325	nextstrain/ncov	
+Lamphun	ลำพูน	Northern	1	18.26614	98.96749	nextstrain/ncov	Lampun
+Loei	เลย	Northeastern	8	17.31586	101.46383	nextstrain/ncov	
+Lopburi	ลพบุรี	Central	4	15.02646	100.80892	nextstrain/ncov	Lop Buri
+Mae Hong Son	แม่ฮ่องสอน	Northern	1	19.39275	98.20311	nextstrain/ncov	Maehongson
+Maha Sarakham	มหาสารคาม	Northeastern	7	16.18619	103.29554	nextstrain/ncov	Mahasarakham
+Mukdahan	มุกดาหาร	Northeastern	10	16.69724	104.34703	nextstrain/ncov	
+Nakhon Nayok	นครนายก	Central	4	14.14945	101.21775	nextstrain/ncov	Nakhonnayok
+Nakhon Pathom	นครปฐม	Central	5	13.89184	100.01657	nextstrain/ncov	Nakhonpathom
+Nakhon Phanom	นครพนม	Northeastern	8	17.39522	104.78803	nextstrain/ncov	Nakhonphanom
+Nakhon Ratchasima	นครราชสีมา	Northeastern	9	15.22419	101.93138	nextstrain/ncov	Korat;Khorat;โคราช
+Nakhon Sawan	นครสวรรค์	Central	3	15.70548	99.92885	nextstrain/ncov	Nakhonsawan
+Nakhon Si Thammarat	นครศรีธรรมราช	Southern	11	8.67723	99.73096	nextstrain/ncov	Nakhon Sri Thammarat;Nakhonsithammarat
+Nan	น่าน	Northern	1	18.75446	100.62480	nextstrain/ncov	
+Narathiwat	นราธิวาส	Southern	12	6.42773	101.82125	nextstrain/ncov	
+Nong Bua Lamphu	หนองบัวลำภู	Northeastern	8	17.35210	102.20746	nextstrain/ncov	Nong Bua Lam Phu;Nongbualamphu
+Nong Khai	หนองคาย	Northeastern	8	17.88125	102.74901	nextstrain/ncov	Nongkhai
+Nonthaburi	นนทบุรี	Central	4	13.85251	100.52279	nextstrain/ncov	Nonthaburee
+Pathum Thani	ปทุมธานี	Central	4	14.01815	100.72397	nextstrain/ncov	Pathumthani
+Pattani	ปัตตานี	Southern	12	6.86787	101.25045	nextstrain/ncov	
+Phang Nga	พังงา	Southern	11	8.50583	98.56803	nextstrain/ncov	Phangnga;Phang-nga
+Phatthalung	พัทลุง	Southern	12	7.54352	99.99716	nextstrain/ncov	Phattalung
+Phayao	พะเยา	Northern	1	19.34167	100.18545	nextstrain/ncov	
+Phetchabun	เพชรบูรณ์	Central	2	16.41650	101.15952	nextstrain/ncov	Phetchaboon
+Phetchaburi	เพชรบุรี	Western	5	13.06929	99.60444	nextstrain/ncov	Phetburi;Petchaburi
+Phichit	พิจิตร	Central	3	16.43833	100.35000	Wikipedia: Mueang Phichit district	Pichit
+Phitsanulok	พิษณุโลก	Central	2	16.97800	100.38482	nextstrain/ncov	Pitsanulok
+Phra Nakhon Si Ayutthaya	พระนครศรีอยุธยา	Central	4	14.31895	100.51117	nextstrain/ncov	Ayutthaya;Ayudhya;อยุธยา
+Phrae	แพร่	Northern	1	18.29306	100.08868	nextstrain/ncov	
+Phuket	ภูเก็ต	Southern	11	7.95947	98.33927	nextstrain/ncov	
+Prachinburi	ปราจีนบุรี	Eastern	6	14.15421	101.55478	nextstrain/ncov	Prachin Buri
+Prachuap Khiri Khan	ประจวบคีรีขันธ์	Western	5	12.04327	99.74872	nextstrain/ncov	Prachuapkhirikhan
+Ranong	ระนอง	Southern	11	10.04695	98.68701	nextstrain/ncov	
+Ratchaburi	ราชบุรี	Western	5	13.63179	99.35582	nextstrain/ncov	Rajaburi;Ratburi
+Rayong	ระยอง	Eastern	6	12.79437	101.37053	nextstrain/ncov	
+Roi Et	ร้อยเอ็ด	Northeastern	7	15.74864	103.70130	nextstrain/ncov	Roiet;Roi-et
+Sa Kaeo	สระแก้ว	Eastern	6	13.76861	102.13454	nextstrain/ncov	Sakaeo;Sa Kaew
+Sakon Nakhon	สกลนคร	Northeastern	8	17.19045	103.97309	nextstrain/ncov	Sakonnakhon
+Samut Prakan	สมุทรปราการ	Central	6	13.65317	100.81826	nextstrain/ncov	Samutprakan;Samut Prakarn
+Samut Sakhon	สมุทรสาคร	Central	5	13.57082	100.25859	nextstrain/ncov	Samutsakhon
+Samut Songkhram	สมุทรสงคราม	Central	5	13.41019	99.94907	nextstrain/ncov	Samutsongkhram
+Saraburi	สระบุรี	Central	4	14.52495	100.91608	nextstrain/ncov	Sara Buri
+Satun	สตูล	Southern	12	7.03667	99.96154	nextstrain/ncov	
+Sing Buri	สิงห์บุรี	Central	4	14.99367	100.36030	nextstrain/ncov	Singburi
+Sisaket	ศรีสะเกษ	Northeastern	10	15.11679	104.33235	nextstrain/ncov	Si Sa Ket;Srisaket
+Songkhla	สงขลา	Southern	12	6.87902	100.54985	nextstrain/ncov	Songkla
+Sukhothai	สุโขทัย	Central	2	17.14470	99.43758	nextstrain/ncov	
+Suphan Buri	สุพรรณบุรี	Central	5	14.67770	100.03508	nextstrain/ncov	Suphanburi
+Surat Thani	สุราษฎร์ธานี	Southern	11	9.46747	98.83004	nextstrain/ncov	Suratthani
+Surin	สุรินทร์	Northeastern	9	14.88418	103.49062	nextstrain/ncov	
+Tak	ตาก	Western	2	17.10536	98.99539	nextstrain/ncov	
+Trang	ตรัง	Southern	12	7.52994	99.61170	nextstrain/ncov	
+Trat	ตราด	Eastern	6	12.25935	102.42689	nextstrain/ncov	
+Ubon Ratchathani	อุบลราชธานี	Northeastern	10	15.22643	104.85817	nextstrain/ncov	Ubon;Ubonratchathani;อุบล
+Udon Thani	อุดรธานี	Northeastern	8	17.52119	102.66800	nextstrain/ncov	Udonthani;Udon;อุดร
+Uthai Thani	อุทัยธานี	Central	3	15.39121	99.45605	nextstrain/ncov	Uthaithani
+Uttaradit	อุตรดิตถ์	Northern	2	17.62516	100.40295	nextstrain/ncov	
+Yala	ยะลา	Southern	12	6.33448	101.14097	nextstrain/ncov	
+Yasothon	ยโสธร	Northeastern	10	16.02822	104.27485	nextstrain/ncov	

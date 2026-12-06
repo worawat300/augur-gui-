@@ -1,0 +1,137 @@
+# Phase 0: can Augur + the GUI run on each platform?
+# Runs on every push to main and can be started by hand (Actions tab → Phase 0 → Run workflow).
+name: Phase 0 feasibility
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  unix:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  label: linux-x64 }
+          - { os: macos-latest,   label: macos-arm64 }
+          - { os: macos-15-intel, label: macos-intel }
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get test data (Nextstrain Zika tutorial)
+        run: git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
+      - name: Qt libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: ci/env-unix.yml
+          cache-environment: true
+      - name: Unit tests
+        run: |
+          python tests/test_pipeline.py
+          python tests/test_metabuild.py
+          python tests/test_geo.py
+          python tests/test_timetree.py
+      - name: Augur pipeline (every step)
+        run: python ci/phase0_run.py ../zika out ${{ matrix.label }}
+      - name: GUI smoke test (offscreen)
+        run: python ci/gui_smoke.py ../zika out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.label }}
+          path: |
+            out/report-*.json
+            out/*/auspice/*.json
+          if-no-files-found: warn
+
+  windows:
+    name: windows-x64 (native, no WSL)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get test data (Nextstrain Zika tutorial)
+        run: git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: pip install augur + PySide6
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install nextstrain-augur PySide6
+      - name: Download Windows builds of MAFFT, IQ-TREE 2, FastTree
+        continue-on-error: true
+        run: |
+          $tools = "$env:RUNNER_TEMP\tools"; New-Item -ItemType Directory -Force $tools | Out-Null
+          # IQ-TREE 2: newest Windows x64 asset from GitHub releases
+          $rel = gh api repos/iqtree/iqtree2/releases/latest | ConvertFrom-Json
+          $asset = $rel.assets | Where-Object { $_.name -match 'Windows' -and $_.name -notmatch 'arm' -and $_.name -match '\.zip$' } | Select-Object -First 1
+          if ($asset) {
+            Invoke-WebRequest $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\iqtree.zip"
+            Expand-Archive "$env:RUNNER_TEMP\iqtree.zip" "$env:RUNNER_TEMP\iqtree" -Force
+            Get-ChildItem "$env:RUNNER_TEMP\iqtree" -Recurse -Filter "iqtree2*.exe" | Select-Object -First 1 | Copy-Item -Destination "$tools\iqtree2.exe"
+            Write-Host "IQ-TREE: $($asset.name)"
+          } else { Write-Host "IQ-TREE Windows asset not found" }
+          # MAFFT for Windows: find the current zip name on the download page
+          try {
+            $page = (Invoke-WebRequest "https://mafft.cbrc.jp/alignment/software/windows.html" -UseBasicParsing).Content
+            $zip = [regex]::Match($page, 'mafft-[0-9.]+-win64-signed\.zip').Value
+            if ($zip) {
+              Invoke-WebRequest "https://mafft.cbrc.jp/alignment/software/$zip" -OutFile "$env:RUNNER_TEMP\mafft.zip"
+              Expand-Archive "$env:RUNNER_TEMP\mafft.zip" "$env:RUNNER_TEMP\mafft" -Force
+              $bat = Get-ChildItem "$env:RUNNER_TEMP\mafft" -Recurse -Filter "mafft.bat" | Select-Object -First 1
+              Add-Content $env:GITHUB_PATH $bat.DirectoryName
+              Write-Host "MAFFT: $zip"
+            } else { Write-Host "MAFFT zip name not found on page" }
+          } catch { Write-Host "MAFFT download failed: $_" }
+          # FastTree
+          foreach ($u in "https://morgannprice.github.io/fasttree/FastTree.exe", "http://www.microbesonline.org/fasttree/FastTree.exe") {
+            try { Invoke-WebRequest $u -OutFile "$tools\FastTree.exe"; Write-Host "FastTree: $u"; break } catch { Write-Host "FastTree failed: $u" }
+          }
+          Add-Content $env:GITHUB_PATH $tools
+      - name: Unit tests
+        run: |
+          python tests/test_pipeline.py
+          python tests/test_metabuild.py
+          python tests/test_geo.py
+          python tests/test_timetree.py
+      - name: Augur pipeline — clean PATH (like a normal office PC, no Git Bash)
+        continue-on-error: true
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'Git|msys|cygwin|mingw|rtools' }) -join ';'
+          Get-Command bash -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "bash still found: $($_.Source)" }
+          python ci/phase0_run.py ../zika out windows-clean
+      - name: Augur pipeline — with Git Bash on PATH
+        continue-on-error: true
+        run: python ci/phase0_run.py ../zika out windows-gitbash
+      - name: GUI smoke test (offscreen)
+        run: python ci/gui_smoke.py ../zika out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-windows
+          path: out/report-*.json
+          if-no-files-found: warn
+
+  summary:
+    name: Summary table
+    needs: [unix, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: reports
+      - run: python ci/summarize.py reports >> "$GITHUB_STEP_SUMMARY"
