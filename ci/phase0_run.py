@@ -36,8 +36,11 @@ def tool_versions() -> dict:
         p = shutil.which(t)
         out[t] = p or None
     try:
-        out["augur_version"] = subprocess.run(["augur", "--version"], capture_output=True, text=True,
-                                              timeout=120).stdout.strip()
+        cmd = ["augur", "--version"]
+        if os.environ.get("AUGUR_GUI_ENGINE") == "wsl":
+            from augur_gui.engine import wsl_wrap
+            cmd = wsl_wrap(cmd)
+        out["augur_version"] = subprocess.run(cmd, capture_output=True, text=True, timeout=120).stdout.strip()
     except Exception:  # noqa: BLE001
         out["augur_version"] = None
     return out
@@ -57,7 +60,12 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
         os.makedirs(os.path.join(s.output_dir, "auspice"), exist_ok=True)
         t0 = time.time()
         try:
-            p = subprocess.run(st.args, capture_output=True, text=True, timeout=1800)
+            args = st.args
+            if os.environ.get("AUGUR_GUI_ENGINE") == "wsl":
+                from augur_gui.engine import wsl_wrap
+                args = wsl_wrap(st.args)
+            p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=1800)
             ok = p.returncode == 0 and all(os.path.exists(o) for o in st.outputs)
             log = (p.stdout or "") + (p.stderr or "")
         except Exception as e:  # noqa: BLE001
@@ -75,7 +83,11 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
 def validate_export(json_path: str) -> dict:
     if not os.path.isfile(json_path):
         return {"mode": "virus", "step": "validate-json", "ok": None, "seconds": 0, "tail": "skipped"}
-    p = subprocess.run(["augur", "validate", "export-v2", json_path], capture_output=True, text=True)
+    args = ["augur", "validate", "export-v2", json_path]
+    if os.environ.get("AUGUR_GUI_ENGINE") == "wsl":
+        from augur_gui.engine import wsl_wrap
+        args = wsl_wrap(args)
+    p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return {"mode": "virus", "step": "validate-json", "ok": p.returncode == 0, "seconds": 0,
             "tail": "\n".join(((p.stdout or "") + (p.stderr or "")).strip().splitlines()[-10:])}
 
@@ -113,7 +125,7 @@ def smartphylo_checks(s: ProjectSettings) -> list:
 
 
 def main():
-    zika, out, label = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3]
+    zika, out, label = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3]
     os.makedirs(out, exist_ok=True)
     data, cfg = os.path.join(zika, "data"), os.path.join(zika, "config")
     report = {"label": label, "platform": platform.platform(), "python": sys.version.split()[0],

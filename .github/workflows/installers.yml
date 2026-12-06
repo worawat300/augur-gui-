@@ -100,5 +100,5 @@ jobs:
           # the release may already exist (created from the GitHub website or API): then just add the files
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Augur GUI $GITHUB_REF_NAME" \
-              --notes "Installers for macOS (Apple Silicon and Intel) and Linux. See README for how to install."
+              --notes "Installers for macOS (Apple Silicon and Intel) and Linux. See README for how to install." || true
           gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber

@@ -21,6 +21,10 @@ from PySide6.QtWidgets import (
 )
 
 from .builder_ui import MetadataBuilder
+from .engine import (
+    DISTRO, WSL_HELP, _decode, bundled_engine_tar, default_install_dir, import_cmd, installed_distros,
+    is_unc, is_windows, wsl_exe, wsl_tool_check_cmd, wsl_wrap,
+)
 from .datacheck import check_inputs, read_metadata
 from .pipeline import (
     COALESCENT_PRESETS, ROOT_MODES, ProjectSettings, Step, auspice_json_path, build_steps,
@@ -129,6 +133,9 @@ class MainWindow(QMainWindow):
         self._autodetect_augur()
         self.tabs.currentChanged.connect(self._tab_changed)
         self.statusBar().showMessage("Ready")
+        self._aux: List[List[str]] = []
+        if self._use_wsl():
+            QTimer.singleShot(800, self._check_engine_startup)
 
     # ---------------------------------------------------------- menu
     def _build_menu(self):
@@ -168,6 +175,16 @@ class MainWindow(QMainWindow):
         a = QAction("Use bundled SmartPhylo", self)
         a.triggered.connect(self.reset_smartphylo)
         st.addAction(a)
+        if is_windows():
+            st.addSeparator()
+            self.act_wsl = QAction("Run Augur in WSL (recommended on Windows)", self)
+            self.act_wsl.setCheckable(True)
+            self.act_wsl.setChecked(self._use_wsl())
+            self.act_wsl.toggled.connect(lambda on: self.settings.setValue("engine/wsl", on))
+            st.addAction(self.act_wsl)
+            a = QAction("Set up Augur engine (WSL)…", self)
+            a.triggered.connect(self.setup_engine)
+            st.addAction(a)
 
         h = self.menuBar().addMenu("&Help")
         for text, url in [("Augur documentation", "https://docs.nextstrain.org/projects/augur/en/stable/"),
@@ -591,6 +608,9 @@ class MainWindow(QMainWindow):
         return env
 
     def check_augur(self):
+        if self._use_wsl():
+            self._check_wsl_engine()
+            return
         cmd = self.fields["augur_cmd"].text() or "augur"
         p = QProcess(self)
         p.setProcessEnvironment(self._augur_env(cmd))
@@ -652,8 +672,16 @@ class MainWindow(QMainWindow):
             return
         s = self.collect_settings()
         errs = validate_settings(s)
+        if self._use_wsl():
+            unc = [v for v in (s.sequences, s.metadata, s.reference, s.output_dir, s.exclude_file,
+                               s.auspice_config, s.lat_longs, s.colors, s.clades_file) if v and is_unc(v)]
+            if unc:
+                errs.append("Network paths (\\\\server\\…) can't be used by the WSL engine — copy the files "
+                            "to a local drive or a mapped drive letter: " + ", ".join(unc))
         if errs:
             QMessageBox.warning(self, APP_TITLE, "Can't run yet:\n• " + "\n• ".join(errs))
+            return
+        if self._use_wsl() and not self._engine_ready(ask=True):
             return
         self._save_refine_prefs()
         self.tabs.setCurrentIndex(RUN_TAB)
@@ -682,18 +710,19 @@ class MainWindow(QMainWindow):
         self.step_list.item(idx).setText("⏳ " + st.title)
         self.step_list.setCurrentRow(idx)
         self._log(f"\n=== {st.title} ===", "#1565c0")
-        self._log("$ " + as_text(st.args), "#555555")
+        args = wsl_wrap(st.args) if self._use_wsl() else st.args
+        self._log(("[WSL] $ " if self._use_wsl() else "$ ") + as_text(st.args), "#555555")
         self.proc = QProcess(self)
         self.proc.setProcessEnvironment(self._env)
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
         self.proc.readyReadStandardOutput.connect(self._read_output)
         self.proc.finished.connect(self._step_finished)
         self.proc.errorOccurred.connect(self._proc_error)
-        self.proc.start(st.args[0], st.args[1:])
+        self.proc.start(args[0], args[1:])
         self.statusBar().showMessage(f"Running: {st.title}")
 
     def _read_output(self):
-        data = bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
+        data = _decode(bytes(self.proc.readAllStandardOutput()))
         self.log.moveCursor(QTextCursor.End)
         self.log.insertPlainText(data)
         self.log.ensureCursorVisible()
@@ -715,7 +744,8 @@ class MainWindow(QMainWindow):
 
     def _proc_error(self, err):
         if err == QProcess.FailedToStart:
-            self._log("Couldn't start the command. Check the augur path on the Project tab.", "#c62828")
+            self._log("Couldn't start the command. " + ("Is WSL enabled? See Settings → Set up Augur engine (WSL)."
+                      if self._use_wsl() else "Check the augur path on the Project tab."), "#c62828")
             self.queue = []
             self._set_running(False)
 
@@ -772,6 +802,114 @@ class MainWindow(QMainWindow):
                 f"drag {s.name}.json onto the page.\n(The file is processed in your browser, not uploaded.)")
             webbrowser.open("https://auspice.us")
             QDesktopServices.openUrl(QUrl.fromLocalFile(auspice_dir))
+
+    # ---------------------------------------------------------- WSL engine (Windows)
+    def _use_wsl(self) -> bool:
+        return is_windows() and str(self.settings.value("engine/wsl", "true")).lower() in ("true", "1")
+
+    def _check_engine_startup(self):
+        names = installed_distros()
+        if names is not None and DISTRO in names:
+            return
+        if QMessageBox.question(self, APP_TITLE, "The Augur engine (WSL) isn't set up on this computer yet.\n\n"
+                                "Set it up now? It takes a few minutes and needs no administrator rights "
+                                "if WSL is already enabled.") == QMessageBox.Yes:
+            self.setup_engine()
+
+    def _engine_ready(self, ask: bool = False) -> bool:
+        names = installed_distros()
+        if names is None:
+            QMessageBox.warning(self, APP_TITLE, WSL_HELP)
+            return False
+        if DISTRO in names:
+            return True
+        if ask and QMessageBox.question(self, APP_TITLE, "The Augur engine (WSL) isn't set up yet. "
+                                        "Set it up now?") == QMessageBox.Yes:
+            self.setup_engine()
+        return False
+
+    def _check_wsl_engine(self):
+        if not self._engine_ready():
+            if installed_distros() is not None:
+                QMessageBox.information(self, APP_TITLE, "WSL is enabled but the Augur engine isn't set up.\n"
+                                        "Use Settings → Set up Augur engine (WSL)….")
+            return
+        p = QProcess(self)
+        cmd = wsl_wrap(["augur", "--version"])
+        p.start(cmd[0], cmd[1:])
+        if not p.waitForFinished(120000) or p.exitCode() != 0:
+            QMessageBox.warning(self, APP_TITLE, "The Augur engine didn't respond:\n" +
+                                _decode(bytes(p.readAllStandardError() + p.readAllStandardOutput()))[-800:])
+            return
+        ver = _decode(bytes(p.readAllStandardOutput())).strip()
+        q = QProcess(self)
+        cmd = wsl_tool_check_cmd()
+        q.start(cmd[0], cmd[1:])
+        q.waitForFinished(60000)
+        found = dict(line.split("\t", 1) for line in _decode(bytes(q.readAllStandardOutput())).splitlines()
+                     if "\t" in line)
+        missing = [t for t in ("seqkit", "mafft", "FastTree") if not found.get(t)]
+        if not (found.get("iqtree2") or found.get("iqtree")):
+            missing.append("iqtree")
+        extra = ("\n⚠️ missing in the engine: " + ", ".join(missing)) if missing else "\nAll tools found."
+        QMessageBox.information(self, APP_TITLE, f"Found {ver} (WSL engine '{DISTRO}'){extra}")
+
+    def setup_engine(self):
+        if not is_windows():
+            QMessageBox.information(self, APP_TITLE, "The WSL engine is only used on Windows.")
+            return
+        if self.proc and self.proc.state() != QProcess.NotRunning:
+            QMessageBox.information(self, APP_TITLE, "Wait for the current run to finish first.")
+            return
+        names = installed_distros()
+        if names is None:
+            QMessageBox.warning(self, APP_TITLE, WSL_HELP)
+            return
+        tar = bundled_engine_tar()
+        if tar is None:
+            path, _ = QFileDialog.getOpenFileName(self, "Choose augur-engine.tar.gz", os.path.expanduser("~"),
+                                                  "Engine (*.tar.gz *.tar);;All files (*)")
+            if not path:
+                return
+            tar = path
+        cmds = []
+        if DISTRO in names:
+            if QMessageBox.question(self, APP_TITLE, f"The engine '{DISTRO}' is already set up. Reinstall it? "
+                                    "Your data and results on Windows are not affected.") != QMessageBox.Yes:
+                return
+            cmds.append([wsl_exe() or "wsl.exe", "--unregister", DISTRO])
+        dest = default_install_dir()
+        os.makedirs(dest, exist_ok=True)
+        cmds.append(import_cmd(str(tar), dest))
+        self.tabs.setCurrentIndex(RUN_TAB)
+        self.log.clear()
+        self._log(f"=== Setting up the Augur engine (WSL distribution '{DISTRO}') ===", "#1565c0")
+        self._aux = cmds
+        self._set_running(True)
+        self._next_aux()
+
+    def _next_aux(self):
+        if not self._aux:
+            self._set_running(False)
+            self._log("Engine ready. Use 'Check' on the Project tab to confirm the tools.", "#2e7d32")
+            self.statusBar().showMessage("Augur engine (WSL) is set up", 6000)
+            return
+        cmd = self._aux.pop(0)
+        self._log("$ " + " ".join(cmd), "#555555")
+        self.proc = QProcess(self)
+        self.proc.setProcessChannelMode(QProcess.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(self._read_output)
+        self.proc.finished.connect(self._aux_finished)
+        self.proc.start(cmd[0], cmd[1:])
+
+    def _aux_finished(self, code: int, status):
+        if code == 0 and status == QProcess.NormalExit:
+            self._next_aux()
+        else:
+            self._aux = []
+            self._set_running(False)
+            self._log(f"Engine setup failed (exit code {code}). If WSL was just enabled, restart Windows and "
+                      "try again.", "#c62828")
 
     # ---------------------------------------------------------- results panel
     def _update_results(self, log: bool = False):

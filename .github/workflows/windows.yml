@@ -1,0 +1,133 @@
+# Phase 2: Windows installer. The GUI runs natively on Windows; Augur runs in a WSL distribution ("AugurGUI")
+# that the installer imports from augur-engine.tar.gz. Push a tag like v0.4.0 to attach it to the Release.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths:
+      - installer/windows/**
+      - augur_gui/engine.py
+      - .github/workflows/windows.yml
+
+jobs:
+  engine:
+    name: Build WSL engine (Linux rootfs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash installer/windows/build_engine.sh dist/augur-engine.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: augur-engine
+          path: dist/augur-engine.tar.gz
+          compression-level: 0
+
+  installer:
+    name: Build and test Windows installer
+    needs: engine
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Freeze the app (PyInstaller)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller PySide6
+          pyinstaller --noconfirm --windowed --name AugurGUI --distpath dist --workpath build `
+            --add-data "augur_gui/assets;augur_gui/assets" --add-data "augur_gui/data;augur_gui/data" `
+            installer/windows/launch.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: augur-engine
+          path: installer/windows/engine
+      - name: Build installer (Inno Setup)
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $ver = (Select-String -Path augur_gui/__init__.py -Pattern '"(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" installer/windows/augur-gui.iss
+          Get-ChildItem dist/*.exe | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
+      - name: Install silently like a user (no admin)
+        run: |
+          $setup = (Get-ChildItem dist/AugurGUI-*-Setup.exe).FullName
+          Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\AugurGUI\AugurGUI.exe"
+          if (-not (Test-Path $exe)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "AugurGUI.exe not installed" }
+          "APPEXE=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-ChildItem (Split-Path $exe) | Select-Object Name
+          Test-Path (Join-Path (Split-Path $exe) "engine\augur-engine.tar.gz")
+          Get-ChildItem (Split-Path $exe) -Recurse -Filter SmartPhylo.html | Select-Object FullName
+          Select-String -Path "$env:RUNNER_TEMP\setup.log" -Pattern "wsl|WSL|engine" | Select-Object -Last 10
+      - name: Start the installed app (offscreen)
+        run: python ci/launch_check.py $env:APPEXE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: dist/AugurGUI-*-Setup.exe
+          compression-level: 0
+
+  wsl-pipeline:
+    name: Augur pipeline through the WSL engine (WSL1 on runner)
+    needs: engine
+    runs-on: windows-2022
+    continue-on-error: true
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Vampire/setup-wsl@v3
+        with:
+          distribution: Ubuntu-22.04
+      - uses: actions/download-artifact@v4
+        with:
+          name: augur-engine
+          path: engine
+      - name: Import the engine like the installer does
+        run: |
+          wsl --set-default-version 1
+          New-Item -ItemType Directory -Force C:\wsl\AugurGUI | Out-Null
+          wsl --import AugurGUI C:\wsl\AugurGUI engine\augur-engine.tar.gz --version 1
+          wsl -l -v
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Engine tools
+        run: |
+          python -c "import subprocess; from augur_gui.engine import wsl_tool_check_cmd, wsl_wrap, installed_distros; print('distros', installed_distros()); print(subprocess.run(wsl_wrap(['augur','--version']),capture_output=True,text=True).stdout); print(subprocess.run(wsl_tool_check_cmd(),capture_output=True,text=True).stdout)"
+      - name: Full pipeline through WSL
+        run: |
+          git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
+          $env:AUGUR_GUI_ENGINE = "wsl"
+          python ci/phase0_run.py ../zika out windows-wsl
+          python -c "import json,glob,sys; r=json.load(open(glob.glob('out/report-*.json')[0])); bad=[(s['mode'],s['step']) for s in r['steps'] if s['ok'] is False]; print('failed steps:', bad); sys.exit(1 if bad else 0)"
+
+  release:
+    name: Attach to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Augur GUI $GITHUB_REF_NAME" \
+              --notes "Installers for Windows, macOS and Linux. See README for how to install." || true
+          gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber

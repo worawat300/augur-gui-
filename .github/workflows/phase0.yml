@@ -38,6 +38,7 @@ jobs:
           python tests/test_metabuild.py
           python tests/test_geo.py
           python tests/test_timetree.py
+          python tests/test_engine.py
       - name: Augur pipeline (every step)
         run: python ci/phase0_run.py ../zika out ${{ matrix.label }}
       - name: GUI smoke test (offscreen)
@@ -124,6 +125,7 @@ jobs:
           python tests/test_metabuild.py
           python tests/test_geo.py
           python tests/test_timetree.py
+          python tests/test_engine.py
       - name: Augur pipeline — clean PATH (like a normal office PC, no Git Bash)
         continue-on-error: true
         run: |

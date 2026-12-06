@@ -1,0 +1,35 @@
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from augur_gui.engine import _decode, import_cmd, is_unc, to_wsl_path, wsl_tool_check_cmd, wsl_wrap
+
+
+def test_paths():
+    assert to_wsl_path(r"C:\Users\me\My Data\x.fasta") == "/mnt/c/Users/me/My Data/x.fasta"
+    assert to_wsl_path("D:/work/out") == "/mnt/d/work/out"
+    assert to_wsl_path("--sequences") == "--sequences" and to_wsl_path("best") == "best"
+    assert to_wsl_path("0.0008") == "0.0008" and to_wsl_path("country year") == "country year"
+    assert is_unc(r"\\server\share\x.fasta") and not is_unc(r"C:\x")
+
+
+def test_wrap():
+    cmd = wsl_wrap(["augur", "filter", "--sequences", r"C:\d\s.fasta", "--min-date", "2012"])
+    assert cmd[:6] == ["wsl.exe", "-d", "AugurGUI", "--exec", "/usr/bin/env", "PATH=/opt/augur/bin:/usr/local/bin:/usr/bin:/bin"]
+    assert cmd[7] == "/opt/augur/bin/augur"
+    assert cmd[8:] == ["filter", "--sequences", "/mnt/c/d/s.fasta", "--min-date", "2012"]
+    assert wsl_tool_check_cmd()[-3].endswith("/python")
+    assert import_cmd("E:\\a.tar.gz", "C:\\x")[:3] == ["wsl.exe", "--import", "AugurGUI"]
+
+
+def test_decode():
+    assert _decode("Ubuntu\r\nAugurGUI\r\n".encode("utf-16-le")).split() == ["Ubuntu", "AugurGUI"]
+    assert _decode("augur 34.3.0\n".encode()) == "augur 34.3.0\n"
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

@@ -38,9 +38,16 @@ Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `c
   ครั้งแรกถ้า macOS แจ้งว่าไม่รู้จักผู้พัฒนา: คลิกขวาที่ไฟล์ .pkg → **Open** (ตัวติดตั้งยังไม่ได้ลงนาม)
 - **Linux** (`AugurGUI-<เวอร์ชัน>-Linux-x86_64.sh`)
   `bash AugurGUI-*.sh` แล้วตอบตามคำถาม → เปิดจากเมนูโปรแกรม (Augur GUI) หรือ `~/AugurGUI/bin/augur-gui-launch`
-- **Windows**: ยังไม่มีตัวติดตั้ง — Augur ต้องใช้ bash จึงต้องรันผ่าน WSL (กำลังทำ)
+- **Windows 10/11** (`AugurGUI-<เวอร์ชัน>-Windows-x64-Setup.exe`)
+  ดับเบิลคลิก → Next จนจบ (ติดตั้งเฉพาะผู้ใช้ ไม่ต้องใช้สิทธิ์ admin) → เปิดจากเมนู Start
+  หน้าจอโปรแกรมทำงานบน Windows ตามปกติ ส่วน Augur รันใน WSL ใน "engine" ชื่อ `AugurGUI` ที่ตัวติดตั้งตั้งค่าให้เอง
+  (แยกจาก Ubuntu ที่อาจมีอยู่แล้ว ไม่ต้องตั้ง username/password ของ Linux)
+  **ต้องเปิด WSL ไว้ก่อน** — ถ้ายังไม่เปิด ให้ฝ่าย IT รันครั้งเดียวใน terminal แบบ administrator แล้วรีสตาร์ต:
+  `wsl --install --no-distribution` จากนั้นเปิดโปรแกรม → **Settings → Set up Augur engine (WSL)…**
+  ไฟล์ที่ใช้ต้องอยู่บนไดรฟ์ในเครื่องหรือไดรฟ์ที่ map เป็นตัวอักษร (เช่น `Z:`) — ใช้ path แบบ `\\server\share` ตรง ๆ ไม่ได้
+  ถ้า Windows SmartScreen เตือน: กด More info → Run anyway (ตัวติดตั้งยังไม่ได้ลงนาม)
 
-ถอนการติดตั้ง: ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/augurgui`, Linux: `~/AugurGUI`) และทางลัด (`~/Applications/Augur GUI.app` หรือ `~/.local/share/applications/augur-gui.desktop`)
+ถอนการติดตั้ง: Windows ใช้ Settings → Apps → Augur GUI → Uninstall (ลบ engine ใน WSL ให้ด้วย) · macOS/Linux ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/augurgui`, Linux: `~/AugurGUI`) และทางลัด (`~/Applications/Augur GUI.app` หรือ `~/.local/share/applications/augur-gui.desktop`)
 
 ## การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
 
@@ -132,6 +139,7 @@ augur_gui/
   datacheck.py  ตรวจ FASTA กับ metadata
   metabuild.py  ตรรกะของตัวช่วยสร้าง metadata (แปลงวันที่, รวมตาราง, เปลี่ยนชื่อ FASTA)
   geo.py        จับคู่ชื่อสถานที่และสร้าง lat_longs.tsv
+  engine.py     รัน Augur ใน WSL บน Windows (แปลง path C:\ → /mnt/c/)
   builder_ui.py หน้าจอ Metadata builder
   refine_results.py อ่าน clock rate และวันที่ root จากผล refine
   resources.py  หาไฟล์ที่แนบมากับโปรแกรม (ใช้ได้ทั้งตอนรันจากซอร์สและตอนแพ็ก PyInstaller)
@@ -139,7 +147,7 @@ augur_gui/
   assets/       SmartPhylo.html
   data/         พิกัดจังหวัดไทย ประเทศ และสถานที่ทั่วโลก
   app.py        หน้าต่างหลัก PySide6
-tests/          ทดสอบด้วย  python tests/test_pipeline.py, test_metabuild.py, test_geo.py, test_timetree.py
+tests/          ทดสอบด้วย  python tests/test_pipeline.py, test_metabuild.py, test_geo.py, test_timetree.py, test_engine.py
 ```
 
 ## สัญญาอนุญาต
