@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "augur-gui"
+dynamic = ["version"]
+description = "Desktop GUI for Nextstrain Augur (viruses and bacteria)"
+readme = "README.md"
+requires-python = ">=3.9"
+# Runtime dependencies (augur, PySide6, mafft, iqtree, seqkit) come from conda — see environment.yml
+dependencies = []
+
+[project.gui-scripts]
+augur-gui = "augur_gui.app:main"
+
+[tool.setuptools]
+packages = ["augur_gui"]
+
+[tool.setuptools.package-data]
+augur_gui = ["assets/*", "data/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "augur_gui.__version__" }

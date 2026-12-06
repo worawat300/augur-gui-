@@ -29,7 +29,20 @@
 Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `core.full.aln` หรือ `core.aln`) หรือใช้ Parsnp
 ถ้ามีการ recombination มาก ควรกรองด้วย Gubbins หรือ ClonalFrameML ก่อน
 
-## การติดตั้ง (Linux / macOS)
+## ติดตั้งแบบคลิกเดียว (macOS / Linux)
+
+ดาวน์โหลดตัวติดตั้งจากหน้า **Releases** ของ repo นี้ — รวม Augur, MAFFT, IQ-TREE, FastTree, SeqKit และ Python ไว้ครบ ไม่ต้องติดตั้งอะไรเพิ่ม ไม่ต้องใช้สิทธิ์ admin
+
+- **macOS** (`AugurGUI-<เวอร์ชัน>-MacOSX-arm64.pkg` สำหรับชิป Apple, `-x86_64.pkg` สำหรับ Intel)
+  ดับเบิลคลิก → เลือก **Install for me only** → เปิดโปรแกรมจาก `~/Applications/Augur GUI`
+  ครั้งแรกถ้า macOS แจ้งว่าไม่รู้จักผู้พัฒนา: คลิกขวาที่ไฟล์ .pkg → **Open** (ตัวติดตั้งยังไม่ได้ลงนาม)
+- **Linux** (`AugurGUI-<เวอร์ชัน>-Linux-x86_64.sh`)
+  `bash AugurGUI-*.sh` แล้วตอบตามคำถาม → เปิดจากเมนูโปรแกรม (Augur GUI) หรือ `~/AugurGUI/bin/augur-gui-launch`
+- **Windows**: ยังไม่มีตัวติดตั้ง — Augur ต้องใช้ bash จึงต้องรันผ่าน WSL (กำลังทำ)
+
+ถอนการติดตั้ง: ลบโฟลเดอร์ `~/AugurGUI` และทางลัด (`~/Applications/Augur GUI.app` หรือ `~/.local/share/applications/augur-gui.desktop`)
+
+## การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
 
 ```bash
 # 1) ติดตั้ง Miniforge หรือ Miniconda ก่อน

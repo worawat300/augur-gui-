@@ -1,0 +1,31 @@
+# Template: installer/build.py fills in @VERSION@ and @WHEEL@, then runs constructor.
+name: AugurGUI
+version: "@VERSION@"
+company: Augur GUI project
+
+channels:
+  - conda-forge
+  - bioconda
+
+specs:
+  - python 3.11.*
+  - pip
+  - augur
+  - mafft
+  - iqtree
+  - fasttree
+  - seqkit
+  - pyside6
+
+installer_type: pkg  # [osx]
+initialize_conda: false
+register_envs: false
+license_file: NOTICE.txt
+
+extra_files:
+  - "@WHEEL@": share/augur-gui/@WHEEL@
+
+post_install: post_install.sh
+
+welcome_text: "This installs Augur GUI with Nextstrain Augur, MAFFT, IQ-TREE, FastTree and SeqKit. Choose 'Install for me only' — no administrator password is needed."  # [osx]
+conclusion_text: "Augur GUI is installed. Open it from Applications in your home folder (~/Applications/Augur GUI)."  # [osx]

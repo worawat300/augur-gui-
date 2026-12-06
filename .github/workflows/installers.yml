@@ -1,0 +1,101 @@
+# Phase 1: build one-click installers (macOS .pkg, Linux .sh), install them on the runner and test them.
+# Push a tag like v0.4.0 to publish the installers as a GitHub Release.
+name: Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths:
+      - installer/**
+      - pyproject.toml
+      - .github/workflows/installers.yml
+      - ci/launch_check.py
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  label: linux-x64 }
+          - { os: macos-latest,   label: macos-arm64 }
+          - { os: macos-15-intel, label: macos-intel }
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: build
+          create-args: python=3.11 pip setuptools constructor
+      - name: Build installer
+        run: python installer/build.py dist
+      - name: Qt libraries (Linux runner only)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install it like a user would
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            bash dist/AugurGUI-*.sh -b -p "$HOME/AugurGUI"
+          else
+            installer -pkg dist/AugurGUI-*.pkg -target CurrentUserHomeDirectory
+          fi
+          PY=$(find "$HOME" -maxdepth 4 -path "*/AugurGUI/bin/python" 2>/dev/null | head -1)
+          if [ -z "$PY" ]; then echo "Installed python not found"; ls -la "$HOME"; exit 1; fi
+          echo "PREFIX=$(dirname "$(dirname "$PY")")" >> "$GITHUB_ENV"
+          echo "Installed into $(dirname "$(dirname "$PY")")"
+      - name: Check installed files and tools
+        run: |
+          cd "$RUNNER_TEMP"
+          "$PREFIX/bin/python" -I -c "import augur_gui, augur_gui.resources as r; print('app', augur_gui.__version__, augur_gui.__file__); print('SmartPhylo', r.smartphylo_path())"
+          test -x "$PREFIX/bin/augur-gui-launch"
+          for t in augur seqkit mafft FastTree; do test -x "$PREFIX/bin/$t" && echo "found $t"; done
+          ls "$PREFIX/bin" | grep -i iqtree
+          "$PREFIX/bin/augur" --version
+          if [ "$RUNNER_OS" = "Linux" ]; then cat "$HOME/.local/share/applications/augur-gui.desktop"
+          else ls -la "$HOME/Applications/Augur GUI.app/Contents/MacOS/"; fi
+      - name: Start the installed app (offscreen)
+        run: '"$PREFIX/bin/python" ci/launch_check.py "$PREFIX/bin/augur-gui-launch"'
+      - name: Get test data (Nextstrain Zika tutorial)
+        run: git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
+      - name: Full pipeline and GUI tests with the installed environment
+        run: |
+          export PATH="$PREFIX/bin:$PATH"
+          python ci/phase0_run.py ../zika out ${{ matrix.label }}-installed
+          python ci/gui_smoke.py ../zika out
+          python - <<'PY'
+          import json, glob, sys
+          r = json.load(open(glob.glob("out/report-*-installed.json")[0]))
+          bad = [s for s in r["steps"] if s["ok"] is False]
+          print("failed steps:", [(s["mode"], s["step"]) for s in bad])
+          sys.exit(1 if bad else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.label }}
+          path: dist/AugurGUI-*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --title "Augur GUI $GITHUB_REF_NAME" \
+            --notes "Installers for macOS (Apple Silicon and Intel) and Linux. See README for how to install."

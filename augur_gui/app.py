@@ -539,7 +539,10 @@ class MainWindow(QMainWindow):
 
     def _autodetect_augur(self):
         if self.fields["augur_cmd"].text() in ("", "augur"):
-            found = shutil.which("augur")
+            # prefer the augur installed next to this Python (the installer's own environment)
+            here = os.path.dirname(sys.executable)
+            found = shutil.which("augur", path=here + os.pathsep + os.path.join(here, "Scripts")) \
+                or shutil.which("augur")
             if found:
                 self.fields["augur_cmd"].setText(found)
 
