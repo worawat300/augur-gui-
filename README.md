@@ -40,7 +40,7 @@ Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `c
   `bash AugurGUI-*.sh` แล้วตอบตามคำถาม → เปิดจากเมนูโปรแกรม (Augur GUI) หรือ `~/AugurGUI/bin/augur-gui-launch`
 - **Windows**: ยังไม่มีตัวติดตั้ง — Augur ต้องใช้ bash จึงต้องรันผ่าน WSL (กำลังทำ)
 
-ถอนการติดตั้ง: ลบโฟลเดอร์ `~/AugurGUI` และทางลัด (`~/Applications/Augur GUI.app` หรือ `~/.local/share/applications/augur-gui.desktop`)
+ถอนการติดตั้ง: ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/augurgui`, Linux: `~/AugurGUI`) และทางลัด (`~/Applications/Augur GUI.app` หรือ `~/.local/share/applications/augur-gui.desktop`)
 
 ## การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
 

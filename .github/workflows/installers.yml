@@ -45,7 +45,7 @@ jobs:
           else
             installer -pkg dist/AugurGUI-*.pkg -target CurrentUserHomeDirectory
           fi
-          PY=$(find "$HOME" -maxdepth 4 -path "*/AugurGUI/bin/python" 2>/dev/null | head -1)
+          PY=$(find "$HOME" -maxdepth 4 -ipath "*/augurgui/bin/python" 2>/dev/null | head -1)
           if [ -z "$PY" ]; then echo "Installed python not found"; ls -la "$HOME"; exit 1; fi
           echo "PREFIX=$(dirname "$(dirname "$PY")")" >> "$GITHUB_ENV"
           echo "Installed into $(dirname "$(dirname "$PY")")"
