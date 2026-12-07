@@ -135,7 +135,7 @@ class MainWindow(QMainWindow):
         self.tabs.currentChanged.connect(self._tab_changed)
         self.statusBar().showMessage("Ready")
         self._aux: List[List[str]] = []
-        if self._use_wsl():
+        if self._use_wsl() and not os.environ.get("SMARTPHYLO_SELFTEST"):
             QTimer.singleShot(800, self._check_engine_startup)
 
     # ---------------------------------------------------------- menu
@@ -1057,6 +1057,13 @@ def main():
         app.setWindowIcon(QIcon(str(ico)))
     win = MainWindow()
     win.show()
+    marker = os.environ.get("SMARTPHYLO_SELFTEST")
+    if marker:   # used by the installer tests: prove the window really opened, then quit
+        def _done():
+            with open(marker, "w", encoding="utf-8") as fh:
+                fh.write(f"ok {__version__} {win.windowTitle()}")
+            app.quit()
+        QTimer.singleShot(2000, _done)
     sys.exit(app.exec())
 
 

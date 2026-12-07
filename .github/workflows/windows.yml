@@ -48,6 +48,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pyinstaller PySide6
           pyinstaller --noconfirm --windowed --name SmartPhyloBuild --distpath dist --workpath build `
+            --paths . --collect-submodules smartphylo_build `
             --icon smartphylo_build/assets/icons/build.ico `
             --add-data "smartphylo_build/assets;smartphylo_build/assets" --add-data "smartphylo_build/data;smartphylo_build/data" `
             --add-data "view/SmartPhylo.html;smartphylo_build/assets" `
@@ -78,7 +79,7 @@ jobs:
           Get-ChildItem $sm -Filter "SmartPhylo*.lnk" | Select-Object Name
           if (-not (Test-Path (Join-Path $sm "SmartPhylo View.lnk"))) { throw "SmartPhylo View shortcut missing" }
           Select-String -Path "$env:RUNNER_TEMP\setup.log" -Pattern "wsl|WSL|engine" | Select-Object -Last 10
-      - name: Start the installed app (offscreen)
+      - name: Start the installed app (offscreen) — main window must open
         run: python ci/launch_check.py $env:APPEXE
       - uses: actions/upload-artifact@v4
         with:
