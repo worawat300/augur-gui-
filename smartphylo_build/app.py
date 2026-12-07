@@ -1,5 +1,5 @@
 """
-Augur GUI — main window (PySide6)
+SmartPhylo Build — main window (PySide6)
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from dataclasses import fields as dc_fields
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QFont, QStandardItem, QStandardItemModel, QTextCursor
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from .builder_ui import MetadataBuilder
 from .engine import (
-    DISTRO, WSL_HELP, _decode, bundled_engine_tar, default_install_dir, import_cmd, installed_distros,
+    DISTRO, OLD_DISTROS, WSL_HELP, _decode, bundled_engine_tar, default_install_dir, import_cmd, installed_distros,
     is_unc, is_windows, wsl_exe, wsl_tool_check_cmd, wsl_wrap,
 )
 from .datacheck import check_inputs, read_metadata
@@ -31,11 +31,12 @@ from .pipeline import (
     refine_node_data_path, refine_tree_path, shell_preview, validate_settings,
 )
 from .refine_results import read_refine_summary
-from .resources import bundled_smartphylo, smartphylo_path
+from . import __version__
+from .resources import bundled_smartphylo, icon_path, smartphylo_path
 from .smartphylo_bridge import as_text, open_in_smartphylo
 
-APP_TITLE = "Augur GUI"
-PROJECT_EXT = "Augur GUI project (*.augurgui.json)"
+APP_TITLE = "SmartPhylo Build"
+PROJECT_EXT = "SmartPhylo Build project (*.spbuild.json *.augurgui.json)"
 RUN_TAB = 5
 
 
@@ -109,7 +110,7 @@ class MainWindow(QMainWindow):
         self.current: Step | None = None
         self.current_index = 0
         self.all_steps: List[Step] = []
-        self.settings = QSettings("AugurGUI", "AugurGUI")
+        self.settings = QSettings("SmartPhylo", "SmartPhylo Build")
         self._loading_settings = False
 
         self.tabs = QTabWidget()
@@ -149,7 +150,7 @@ class MainWindow(QMainWindow):
             a.triggered.connect(slot)
             m.addAction(a)
         m.addSeparator()
-        a = QAction("Open tree in SmartPhylo…", self)
+        a = QAction("Open tree in SmartPhylo View…", self)
         a.triggered.connect(self.open_tree_in_smartphylo)
         m.addAction(a)
         m.addSeparator()
@@ -169,10 +170,10 @@ class MainWindow(QMainWindow):
             r.addAction(a)
 
         st = self.menuBar().addMenu("&Settings")
-        a = QAction("SmartPhylo location…", self)
+        a = QAction("SmartPhylo View location…", self)
         a.triggered.connect(self.choose_smartphylo)
         st.addAction(a)
-        a = QAction("Use bundled SmartPhylo", self)
+        a = QAction("Use bundled SmartPhylo View", self)
         a.triggered.connect(self.reset_smartphylo)
         st.addAction(a)
         if is_windows():
@@ -192,6 +193,10 @@ class MainWindow(QMainWindow):
             a = QAction(text, self)
             a.triggered.connect(lambda _=False, u=url: webbrowser.open(u))
             h.addAction(a)
+        h.addSeparator()
+        a = QAction("About SmartPhylo Build", self)
+        a.triggered.connect(self.about)
+        h.addAction(a)
 
     # ---------------------------------------------------------- tab 1
     def _tab_inputs(self) -> QWidget:
@@ -416,8 +421,8 @@ class MainWindow(QMainWindow):
         rf.addRow("Clock rate", self.res_clock)
         rf.addRow("Root date", self.res_root)
         rf.addRow("Auspice JSON", self.res_json)
-        self.btn_smartphylo = QPushButton("Open in SmartPhylo")
-        self.btn_smartphylo.setToolTip("Opens the result in SmartPhylo in your web browser (offline, nothing is uploaded)")
+        self.btn_smartphylo = QPushButton("Open in SmartPhylo View")
+        self.btn_smartphylo.setToolTip("Opens the result in SmartPhylo View in your web browser (offline, nothing is uploaded)")
         self.btn_smartphylo.setEnabled(False)
         self.btn_smartphylo.clicked.connect(self.open_run_in_smartphylo)
         rf.addRow("", self.btn_smartphylo)
@@ -586,12 +591,12 @@ class MainWindow(QMainWindow):
     def save_project(self, save_as: bool = False):
         if save_as or not self.project_path:
             s = self.collect_settings()
-            start = os.path.join(s.output_dir or os.path.expanduser("~"), f"{s.name}.augurgui.json")
+            start = os.path.join(s.output_dir or os.path.expanduser("~"), f"{s.name}.spbuild.json")
             path, _ = QFileDialog.getSaveFileName(self, "Save project", start, PROJECT_EXT)
             if not path:
                 return
-            if not path.endswith(".augurgui.json"):
-                path += ".augurgui.json"
+            if not path.endswith((".spbuild.json", ".augurgui.json")):
+                path += ".spbuild.json"
             self.project_path = path
         with open(self.project_path, "w", encoding="utf-8") as fh:
             fh.write(self.collect_settings().to_json())
@@ -689,7 +694,7 @@ class MainWindow(QMainWindow):
         os.makedirs(os.path.join(s.output_dir, "results"), exist_ok=True)
         os.makedirs(os.path.join(s.output_dir, "auspice"), exist_ok=True)
         # keep the settings and commands next to the results for traceability
-        with open(os.path.join(s.output_dir, "run_settings.augurgui.json"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(s.output_dir, "run_settings.spbuild.json"), "w", encoding="utf-8") as fh:
             fh.write(s.to_json())
         with open(os.path.join(s.output_dir, "run_commands.sh"), "w", encoding="utf-8") as fh:
             fh.write(shell_preview(steps))
@@ -872,7 +877,7 @@ class MainWindow(QMainWindow):
             if not path:
                 return
             tar = path
-        cmds = []
+        cmds = [[wsl_exe() or "wsl.exe", "--unregister", old] for old in OLD_DISTROS if old in names]
         if DISTRO in names:
             if QMessageBox.question(self, APP_TITLE, f"The engine '{DISTRO}' is already set up. Reinstall it? "
                                     "Your data and results on Windows are not affected.") != QMessageBox.Yes:
@@ -941,7 +946,7 @@ class MainWindow(QMainWindow):
         p = smartphylo_path(str(self.settings.value("smartphylo/path", "") or ""))
         if p is None:
             QMessageBox.critical(self, APP_TITLE,
-                                 "SmartPhylo.html wasn't found.\n\nChoose it with Settings → SmartPhylo location….")
+                                 "SmartPhylo View (SmartPhylo.html) wasn't found.\n\nChoose it with Settings → SmartPhylo View location….")
             return None
         return str(p)
 
@@ -958,7 +963,7 @@ class MainWindow(QMainWindow):
 
     def open_tree_in_smartphylo(self):
         start = self.collect_settings().output_dir or os.path.expanduser("~")
-        path, _ = QFileDialog.getOpenFileName(self, "Open tree in SmartPhylo", start, TREE_F)
+        path, _ = QFileDialog.getOpenFileName(self, "Open tree in SmartPhylo View", start, TREE_F)
         if path:
             self._open_in_smartphylo(path, os.path.dirname(path), None)
 
@@ -984,10 +989,10 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, APP_TITLE, str(e))
                 return
             except OSError as e:
-                QMessageBox.warning(self, APP_TITLE, f"Couldn't write the SmartPhylo page:\n{e}")
+                QMessageBox.warning(self, APP_TITLE, f"Couldn't write the SmartPhylo View page:\n{e}")
                 return
         if page is None:
-            QMessageBox.warning(self, APP_TITLE, "Couldn't write the SmartPhylo page: no writable folder.")
+            QMessageBox.warning(self, APP_TITLE, "Couldn't write the SmartPhylo View page: no writable folder.")
             return
         try:
             opened = webbrowser.open(page.resolve().as_uri())
@@ -1001,17 +1006,26 @@ class MainWindow(QMainWindow):
 
     def choose_smartphylo(self):
         cur = str(self.settings.value("smartphylo/path", "") or "") or str(bundled_smartphylo() or "")
-        path, _ = QFileDialog.getOpenFileName(self, "Choose SmartPhylo.html", os.path.dirname(cur) or
+        path, _ = QFileDialog.getOpenFileName(self, "Choose SmartPhylo View (SmartPhylo.html)", os.path.dirname(cur) or
                                               os.path.expanduser("~"), "HTML (*.html *.htm)")
         if path:
             self.settings.setValue("smartphylo/path", path)
-            self.statusBar().showMessage(f"SmartPhylo: {path}", 6000)
+            self.statusBar().showMessage(f"SmartPhylo View: {path}", 6000)
 
     def reset_smartphylo(self):
         self.settings.remove("smartphylo/path")
         b = bundled_smartphylo()
-        self.statusBar().showMessage(f"SmartPhylo: bundled copy ({b})" if b else
-                                     "Bundled SmartPhylo.html not found", 6000)
+        self.statusBar().showMessage(f"SmartPhylo View: bundled copy ({b})" if b else
+                                     "Bundled SmartPhylo View not found", 6000)
+
+    def about(self):
+        QMessageBox.about(self, "About SmartPhylo Build",
+                          f"<b>SmartPhylo Build {__version__}</b><br>"
+                          "Build phylogenetic trees and time trees from sequences, for viruses and bacteria.<br><br>"
+                          "Part of the SmartPhylo suite, with <b>SmartPhylo View</b> for viewing and styling trees.<br><br>"
+                          "Powered by <a href='https://docs.nextstrain.org/projects/augur/'>Nextstrain Augur</a>, "
+                          "TreeTime, MAFFT, IQ-TREE, FastTree and SeqKit. SmartPhylo is not affiliated with "
+                          "or endorsed by Nextstrain.")
 
     # ---------------------------------------------------------- misc
     def _tab_changed(self, i: int):
@@ -1037,6 +1051,10 @@ def _html(t: str) -> str:
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
+    app.setOrganizationName("SmartPhylo")
+    ico = icon_path("build", "ico" if is_windows() else "png")
+    if ico:
+        app.setWindowIcon(QIcon(str(ico)))
     win = MainWindow()
     win.show()
     sys.exit(app.exec())

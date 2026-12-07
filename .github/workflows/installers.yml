@@ -1,4 +1,4 @@
-# Phase 1: build one-click installers (macOS .pkg, Linux .sh), install them on the runner and test them.
+# SmartPhylo one-click installers (macOS .pkg, Linux .sh): build, install on the runner and test them.
 # Push a tag like v0.4.0 to publish the installers as a GitHub Release.
 name: Installers
 
@@ -10,6 +10,8 @@ on:
     paths:
       - installer/**
       - pyproject.toml
+      - smartphylo_build/**
+      - view/**
       - .github/workflows/installers.yml
       - ci/launch_check.py
 
@@ -41,26 +43,27 @@ jobs:
       - name: Install it like a user would
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            bash dist/AugurGUI-*.sh -b -p "$HOME/AugurGUI"
+            bash dist/SmartPhylo-*.sh -b -p "$HOME/SmartPhylo"
           else
-            installer -pkg dist/AugurGUI-*.pkg -target CurrentUserHomeDirectory
+            installer -pkg dist/SmartPhylo-*.pkg -target CurrentUserHomeDirectory
           fi
-          PY=$(find "$HOME" -maxdepth 4 -ipath "*/augurgui/bin/python" 2>/dev/null | head -1)
+          PY=$(find "$HOME" -maxdepth 4 -ipath "*/smartphylo/bin/python" 2>/dev/null | head -1)
           if [ -z "$PY" ]; then echo "Installed python not found"; ls -la "$HOME"; exit 1; fi
           echo "PREFIX=$(dirname "$(dirname "$PY")")" >> "$GITHUB_ENV"
           echo "Installed into $(dirname "$(dirname "$PY")")"
       - name: Check installed files and tools
         run: |
           cd "$RUNNER_TEMP"
-          "$PREFIX/bin/python" -I -c "import augur_gui, augur_gui.resources as r; print('app', augur_gui.__version__, augur_gui.__file__); print('SmartPhylo', r.smartphylo_path())"
-          test -x "$PREFIX/bin/augur-gui-launch"
+          "$PREFIX/bin/python" -I -c "import smartphylo_build, smartphylo_build.resources as r; print('app', smartphylo_build.__version__, smartphylo_build.__file__); print('SmartPhylo', r.smartphylo_path())"
+          test -x "$PREFIX/bin/smartphylo-build-launch"
+          test -f "$("$PREFIX/bin/python" -I -c 'import os,smartphylo_build as m;print(os.path.dirname(m.__file__))')/assets/icons/build.png"
           for t in augur seqkit mafft FastTree; do test -x "$PREFIX/bin/$t" && echo "found $t"; done
           ls "$PREFIX/bin" | grep -i iqtree
           "$PREFIX/bin/augur" --version
-          if [ "$RUNNER_OS" = "Linux" ]; then cat "$HOME/.local/share/applications/augur-gui.desktop"
-          else ls -la "$HOME/Applications/Augur GUI.app/Contents/MacOS/"; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then cat "$HOME/.local/share/applications/smartphylo-build.desktop" "$HOME/.local/share/applications/smartphylo-view.desktop"
+          else ls -la "$HOME/Applications/SmartPhylo Build.app/Contents/MacOS/" "$HOME/Applications/SmartPhylo View.app/Contents/Resources/"; fi
       - name: Start the installed app (offscreen)
-        run: '"$PREFIX/bin/python" ci/launch_check.py "$PREFIX/bin/augur-gui-launch"'
+        run: '"$PREFIX/bin/python" ci/launch_check.py "$PREFIX/bin/smartphylo-build-launch"'
       - name: Get test data (Nextstrain Zika tutorial)
         run: git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
       - name: Full pipeline and GUI tests with the installed environment
@@ -78,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.label }}
-          path: dist/AugurGUI-*
+          path: dist/SmartPhylo-*
           if-no-files-found: error
 
   release:
@@ -99,6 +102,6 @@ jobs:
           ls -la dist
           # the release may already exist (created from the GitHub website or API): then just add the files
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Augur GUI $GITHUB_REF_NAME" \
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "SmartPhylo $GITHUB_REF_NAME" \
               --notes "Installers for macOS (Apple Silicon and Intel) and Linux. See README for how to install." || true
           gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber

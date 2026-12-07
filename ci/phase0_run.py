@@ -24,8 +24,8 @@ for _s in (sys.stdout, sys.stderr):   # Windows consoles default to cp1252
         pass
 sys.path.insert(0, ROOT)
 
-from augur_gui.datacheck import check_inputs          # noqa: E402
-from augur_gui.pipeline import ProjectSettings, build_steps, validate_settings  # noqa: E402
+from smartphylo_build.datacheck import check_inputs          # noqa: E402
+from smartphylo_build.pipeline import ProjectSettings, build_steps, validate_settings  # noqa: E402
 
 TOOLS = ["augur", "mafft", "iqtree2", "iqtree", "FastTree", "fasttree", "raxml-ng", "bash"]
 
@@ -38,7 +38,7 @@ def tool_versions() -> dict:
     try:
         cmd = ["augur", "--version"]
         if os.environ.get("AUGUR_GUI_ENGINE") == "wsl":
-            from augur_gui.engine import wsl_wrap
+            from smartphylo_build.engine import wsl_wrap
             cmd = wsl_wrap(cmd)
         out["augur_version"] = subprocess.run(cmd, capture_output=True, text=True, timeout=120).stdout.strip()
     except Exception:  # noqa: BLE001
@@ -62,7 +62,7 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
         try:
             args = st.args
             if os.environ.get("AUGUR_GUI_ENGINE") == "wsl":
-                from augur_gui.engine import wsl_wrap
+                from smartphylo_build.engine import wsl_wrap
                 args = wsl_wrap(st.args)
             p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=1800)
@@ -85,7 +85,7 @@ def validate_export(json_path: str) -> dict:
         return {"mode": "virus", "step": "validate-json", "ok": None, "seconds": 0, "tail": "skipped"}
     args = ["augur", "validate", "export-v2", json_path]
     if os.environ.get("AUGUR_GUI_ENGINE") == "wsl":
-        from augur_gui.engine import wsl_wrap
+        from smartphylo_build.engine import wsl_wrap
         args = wsl_wrap(args)
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return {"mode": "virus", "step": "validate-json", "ok": p.returncode == 0, "seconds": 0,
@@ -94,10 +94,10 @@ def validate_export(json_path: str) -> dict:
 
 def smartphylo_checks(s: ProjectSettings) -> list:
     """Read the real refine output and build a SmartPhylo page from the real Auspice JSON."""
-    from augur_gui.pipeline import auspice_json_path, refine_node_data_path, refine_tree_path
-    from augur_gui.refine_results import read_refine_summary
-    from augur_gui.resources import smartphylo_path
-    from augur_gui.smartphylo_bridge import open_in_smartphylo
+    from smartphylo_build.pipeline import auspice_json_path, refine_node_data_path, refine_tree_path
+    from smartphylo_build.refine_results import read_refine_summary
+    from smartphylo_build.resources import smartphylo_path
+    from smartphylo_build.smartphylo_bridge import open_in_smartphylo
     res = []
     node = refine_node_data_path(s)
     if os.path.isfile(node):

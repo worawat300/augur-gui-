@@ -1,6 +1,7 @@
 # Third-party software and data
 
-Augur GUI runs these programs as separate commands; it does not modify them.
+SmartPhylo Build runs these programs as separate commands; it does not modify them.
+SmartPhylo is not affiliated with or endorsed by Nextstrain.
 
 | Component | Licence | Source |
 |---|---|---|
@@ -11,11 +12,15 @@ Augur GUI runs these programs as separate commands; it does not modify them.
 | FastTree | GPL-2.0 | http://www.microbesonline.org/fasttree/ |
 | Qt for Python (PySide6) | LGPL-3.0 | https://www.qt.io/qt-for-python |
 
-## Bundled viewer
+## SmartPhylo View
 
-- `augur_gui/assets/SmartPhylo.html` (v0.9.8): offline tree viewer from the same project.
+- `view/SmartPhylo.html` (SmartPhylo View): offline tree viewer, part of this project; copied into installers.
 
-## Bundled data (`augur_gui/data/`)
+## Icons
+
+- `smartphylo_build/assets/icons/`: original SmartPhylo icons drawn by `tools/make_icons.py`.
+
+## Bundled data (`smartphylo_build/data/`)
 
 - `world_places.tsv`, `countries.tsv` and the coordinates of 75 Thai provinces in `thailand_provinces.tsv`:
   from `defaults/lat_longs.tsv` in https://github.com/nextstrain/ncov (MIT licence).

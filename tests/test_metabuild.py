@@ -4,9 +4,9 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from augur_gui.metabuild import (IGNORE, merge_table, normalize_date, problems, read_fasta_headers,
+from smartphylo_build.metabuild import (IGNORE, merge_table, normalize_date, problems, read_fasta_headers,
                                  rows_from_headers, write_renamed_fasta, write_tsv)
-from augur_gui.datacheck import read_metadata
+from smartphylo_build.datacheck import read_metadata
 
 
 def test_dates():

@@ -1,4 +1,4 @@
-# Phase 2: Windows installer. The GUI runs natively on Windows; Augur runs in a WSL distribution ("AugurGUI")
+# Windows installer for SmartPhylo. SmartPhylo Build runs natively on Windows; Augur runs in a WSL distribution ("SmartPhylo")
 # that the installer imports from augur-engine.tar.gz. Push a tag like v0.4.0 to attach it to the Release.
 name: Windows installer
 
@@ -14,7 +14,8 @@ on:
     branches: [main]
     paths:
       - installer/windows/**
-      - augur_gui/engine.py
+      - smartphylo_build/**
+      - view/**
       - .github/workflows/windows.yml
 
 jobs:
@@ -46,8 +47,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install pyinstaller PySide6
-          pyinstaller --noconfirm --windowed --name AugurGUI --distpath dist --workpath build `
-            --add-data "augur_gui/assets;augur_gui/assets" --add-data "augur_gui/data;augur_gui/data" `
+          pyinstaller --noconfirm --windowed --name SmartPhyloBuild --distpath dist --workpath build `
+            --icon smartphylo_build/assets/icons/build.ico `
+            --add-data "smartphylo_build/assets;smartphylo_build/assets" --add-data "smartphylo_build/data;smartphylo_build/data" `
+            --add-data "view/SmartPhylo.html;smartphylo_build/assets" `
             installer/windows/launch.py
       - uses: actions/download-artifact@v4
         with:
@@ -57,26 +60,30 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          $ver = (Select-String -Path augur_gui/__init__.py -Pattern '"(.+)"').Matches[0].Groups[1].Value
-          & $iscc "/DAppVersion=$ver" installer/windows/augur-gui.iss
+          $ver = (Select-String -Path smartphylo_build/__init__.py -Pattern '"(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" installer/windows/smartphylo.iss
           Get-ChildItem dist/*.exe | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
       - name: Install silently like a user (no admin)
         run: |
-          $setup = (Get-ChildItem dist/AugurGUI-*-Setup.exe).FullName
+          $setup = (Get-ChildItem dist/SmartPhylo-*-Setup.exe).FullName
           Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait
-          $exe = Join-Path $env:LOCALAPPDATA "Programs\AugurGUI\AugurGUI.exe"
-          if (-not (Test-Path $exe)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "AugurGUI.exe not installed" }
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\SmartPhylo\SmartPhyloBuild.exe"
+          if (-not (Test-Path $exe)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "SmartPhyloBuild.exe not installed" }
           "APPEXE=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           Get-ChildItem (Split-Path $exe) | Select-Object Name
           Test-Path (Join-Path (Split-Path $exe) "engine\augur-engine.tar.gz")
           Get-ChildItem (Split-Path $exe) -Recurse -Filter SmartPhylo.html | Select-Object FullName
+          Get-ChildItem (Split-Path $exe) -Recurse -Filter "*.ico" | Select-Object Name
+          $sm = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+          Get-ChildItem $sm -Filter "SmartPhylo*.lnk" | Select-Object Name
+          if (-not (Test-Path (Join-Path $sm "SmartPhylo View.lnk"))) { throw "SmartPhylo View shortcut missing" }
           Select-String -Path "$env:RUNNER_TEMP\setup.log" -Pattern "wsl|WSL|engine" | Select-Object -Last 10
       - name: Start the installed app (offscreen)
         run: python ci/launch_check.py $env:APPEXE
       - uses: actions/upload-artifact@v4
         with:
           name: installer-windows-x64
-          path: dist/AugurGUI-*-Setup.exe
+          path: dist/SmartPhylo-*-Setup.exe
           compression-level: 0
 
   wsl-pipeline:
@@ -101,15 +108,15 @@ jobs:
       - name: Import the engine like the installer does
         run: |
           wsl --set-default-version 1
-          New-Item -ItemType Directory -Force C:\wsl\AugurGUI | Out-Null
-          wsl --import AugurGUI C:\wsl\AugurGUI engine\augur-engine.tar.gz --version 1
+          New-Item -ItemType Directory -Force C:\wsl\SmartPhylo | Out-Null
+          wsl --import SmartPhylo C:\wsl\SmartPhylo engine\augur-engine.tar.gz --version 1
           wsl -l -v
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Engine tools
         run: |
-          python -c "import subprocess; from augur_gui.engine import wsl_tool_check_cmd, wsl_wrap, installed_distros; print('distros', installed_distros()); print(subprocess.run(wsl_wrap(['augur','--version']),capture_output=True,text=True).stdout); print(subprocess.run(wsl_tool_check_cmd(),capture_output=True,text=True).stdout)"
+          python -c "import subprocess; from smartphylo_build.engine import wsl_tool_check_cmd, wsl_wrap, installed_distros; print('distros', installed_distros()); print(subprocess.run(wsl_wrap(['augur','--version']),capture_output=True,text=True).stdout); print(subprocess.run(wsl_tool_check_cmd(),capture_output=True,text=True).stdout)"
       - name: Full pipeline through WSL
         run: |
           git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
@@ -135,6 +142,6 @@ jobs:
         run: |
           GITHUB_REF_NAME="$TAG"
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Augur GUI $GITHUB_REF_NAME" \
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "SmartPhylo $GITHUB_REF_NAME" \
               --notes "Installers for Windows, macOS and Linux. See README for how to install." || true
           gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber

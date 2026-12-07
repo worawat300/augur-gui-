@@ -51,8 +51,8 @@ import webbrowser  # noqa: E402
 
 from PySide6.QtWidgets import QFileDialog  # noqa: E402
 
-from augur_gui.app import MainWindow  # noqa: E402
-from augur_gui.metabuild import read_fasta_headers  # noqa: E402
+from smartphylo_build.app import MainWindow  # noqa: E402
+from smartphylo_build.metabuild import read_fasta_headers  # noqa: E402
 
 
 def step(name, fn):

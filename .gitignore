@@ -22,6 +22,7 @@ results/
 auspice/
 out/
 *.augurgui.json
+*.spbuild.json
 run_commands.sh
 
 # Secrets
@@ -33,3 +34,6 @@ token*
 # OS
 .DS_Store
 Thumbs.db
+
+# copied from view/ at build time
+smartphylo_build/assets/SmartPhylo.html

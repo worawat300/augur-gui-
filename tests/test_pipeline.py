@@ -4,8 +4,8 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from augur_gui.datacheck import check_inputs
-from augur_gui.pipeline import ProjectSettings, build_steps, shell_preview, validate_settings
+from smartphylo_build.datacheck import check_inputs
+from smartphylo_build.pipeline import ProjectSettings, build_steps, shell_preview, validate_settings
 
 
 def _files(tmp):

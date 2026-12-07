@@ -1,6 +1,19 @@
-# Augur GUI (ต้นแบบ v0.4)
+# SmartPhylo
 
-![Phase 0](../../actions/workflows/phase0.yml/badge.svg)
+ชุดโปรแกรมวิเคราะห์และแสดงผลต้นไม้วิวัฒนาการ สำหรับไวรัสและแบคทีเรีย
+
+| | หน้าที่ |
+|---|---|
+| **SmartPhylo Build** | สร้างต้นไม้และ time tree จากลำดับ (filter → align → tree → TreeTime → export) — โปรแกรม desktop |
+| **SmartPhylo View** | ดู ตกแต่ง และส่งออกต้นไม้ — ไฟล์ HTML เดียว เปิดในเบราว์เซอร์ ใช้แบบ offline ได้ ไม่ต้องติดตั้ง |
+
+SmartPhylo Build ใช้ [Nextstrain Augur](https://docs.nextstrain.org/projects/augur/en/stable/) เป็นตัวคำนวณ
+(SmartPhylo ไม่ได้เป็นโปรแกรมของ Nextstrain และไม่ได้รับการรับรองจาก Nextstrain)
+
+โครงสร้าง repo: `smartphylo_build/` (แอป Python) · `view/SmartPhylo.html` (ต้นฉบับของ SmartPhylo View) ·
+`installer/` (ตัวติดตั้ง) · `ci/`, `tests/` (การทดสอบ) · `tools/make_icons.py` (สร้างไอคอน)
+
+
 
 โปรแกรม desktop สำหรับวิเคราะห์วิวัฒนาการเชื้อด้วย [Nextstrain Augur](https://docs.nextstrain.org/projects/augur/en/stable/)
 โดยไม่ต้องพิมพ์คำสั่งเอง รองรับทั้ง **ไวรัส** และ **แบคทีเรีย** (หน้าจอโปรแกรมเป็นภาษาอังกฤษ)
@@ -12,8 +25,8 @@
 - ตรวจความสอดคล้องของข้อมูลก่อนรัน (ชื่อซ้ำ, ชื่อที่ไม่ตรงกัน, รูปแบบวันที่ผิด) พร้อมตารางดูตัวอย่าง metadata
 - ตั้งค่าแต่ละขั้น: filter → align → tree → refine → ancestral → translate → clades → traits → export
 - รันทีละขั้นต่อเนื่อง เห็น log สด หยุดได้ และ **รันต่อจากขั้นที่ล้มเหลว** ได้โดยไม่ต้องเริ่มใหม่
-- บันทึก/เปิดโปรเจกต์ (`.augurgui.json`) และบันทึกคำสั่งทั้งหมดเป็นสคริปต์ `.sh` (ใช้รันซ้ำหรือแนบในรายงานได้)
-- ทุกครั้งที่รัน จะเก็บ `run_settings.augurgui.json` และ `run_commands.sh` ไว้ในโฟลเดอร์ผลลัพธ์เพื่อตรวจย้อนหลัง
+- บันทึก/เปิดโปรเจกต์ (`.spbuild.json`; ไฟล์ `.augurgui.json` จากเวอร์ชันก่อนยังเปิดได้) และบันทึกคำสั่งทั้งหมดเป็นสคริปต์ `.sh` (ใช้รันซ้ำหรือแนบในรายงานได้)
+- ทุกครั้งที่รัน จะเก็บ `run_settings.spbuild.json` และ `run_commands.sh` ไว้ในโฟลเดอร์ผลลัพธ์เพื่อตรวจย้อนหลัง
 - เปิดดูต้นไม้ใน Auspice (ถ้าติดตั้ง auspice ในเครื่อง) หรือเปิด auspice.us ให้ลากไฟล์ไปวาง
 
 ## โหมดไวรัส vs แบคทีเรีย
@@ -29,25 +42,29 @@
 Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `core.full.aln` หรือ `core.aln`) หรือใช้ Parsnp
 ถ้ามีการ recombination มาก ควรกรองด้วย Gubbins หรือ ClonalFrameML ก่อน
 
-## ติดตั้งแบบคลิกเดียว (macOS / Linux)
+![Tests](../../actions/workflows/phase0.yml/badge.svg)
+
+## ติดตั้งแบบคลิกเดียว (Windows / macOS / Linux)
+
+ตัวติดตั้งติดตั้งทั้ง SmartPhylo Build และ SmartPhylo View พร้อมทางลัดและไอคอนของแต่ละโปรแกรม
 
 ดาวน์โหลดตัวติดตั้งจากหน้า **Releases** ของ repo นี้ — รวม Augur, MAFFT, IQ-TREE, FastTree, SeqKit และ Python ไว้ครบ ไม่ต้องติดตั้งอะไรเพิ่ม ไม่ต้องใช้สิทธิ์ admin
 
-- **macOS** (`AugurGUI-<เวอร์ชัน>-MacOSX-arm64.pkg` สำหรับชิป Apple, `-x86_64.pkg` สำหรับ Intel)
-  ดับเบิลคลิก → เลือก **Install for me only** → เปิดโปรแกรมจาก `~/Applications/Augur GUI`
+- **macOS** (`SmartPhylo-<เวอร์ชัน>-MacOSX-arm64.pkg` สำหรับชิป Apple, `-x86_64.pkg` สำหรับ Intel)
+  ดับเบิลคลิก → เลือก **Install for me only** → เปิดโปรแกรมจาก `~/Applications/SmartPhylo Build`
   ครั้งแรกถ้า macOS แจ้งว่าไม่รู้จักผู้พัฒนา: คลิกขวาที่ไฟล์ .pkg → **Open** (ตัวติดตั้งยังไม่ได้ลงนาม)
-- **Linux** (`AugurGUI-<เวอร์ชัน>-Linux-x86_64.sh`)
-  `bash AugurGUI-*.sh` แล้วตอบตามคำถาม → เปิดจากเมนูโปรแกรม (Augur GUI) หรือ `~/AugurGUI/bin/augur-gui-launch`
-- **Windows 10/11** (`AugurGUI-<เวอร์ชัน>-Windows-x64-Setup.exe`)
+- **Linux** (`SmartPhylo-<เวอร์ชัน>-Linux-x86_64.sh`)
+  `bash SmartPhylo-*.sh` แล้วตอบตามคำถาม → เปิดจากเมนูโปรแกรม (SmartPhylo Build / SmartPhylo View) หรือ `~/SmartPhylo/bin/smartphylo-build-launch`
+- **Windows 10/11** (`SmartPhylo-<เวอร์ชัน>-Windows-x64-Setup.exe`)
   ดับเบิลคลิก → Next จนจบ (ติดตั้งเฉพาะผู้ใช้ ไม่ต้องใช้สิทธิ์ admin) → เปิดจากเมนู Start
-  หน้าจอโปรแกรมทำงานบน Windows ตามปกติ ส่วน Augur รันใน WSL ใน "engine" ชื่อ `AugurGUI` ที่ตัวติดตั้งตั้งค่าให้เอง
+  หน้าจอโปรแกรมทำงานบน Windows ตามปกติ ส่วน Augur รันใน WSL ใน "engine" ชื่อ `SmartPhylo` ที่ตัวติดตั้งตั้งค่าให้เอง
   (แยกจาก Ubuntu ที่อาจมีอยู่แล้ว ไม่ต้องตั้ง username/password ของ Linux)
   **ต้องเปิด WSL ไว้ก่อน** — ถ้ายังไม่เปิด ให้ฝ่าย IT รันครั้งเดียวใน terminal แบบ administrator แล้วรีสตาร์ต:
   `wsl --install --no-distribution` จากนั้นเปิดโปรแกรม → **Settings → Set up Augur engine (WSL)…**
   ไฟล์ที่ใช้ต้องอยู่บนไดรฟ์ในเครื่องหรือไดรฟ์ที่ map เป็นตัวอักษร (เช่น `Z:`) — ใช้ path แบบ `\\server\share` ตรง ๆ ไม่ได้
   ถ้า Windows SmartScreen เตือน: กด More info → Run anyway (ตัวติดตั้งยังไม่ได้ลงนาม)
 
-ถอนการติดตั้ง: Windows ใช้ Settings → Apps → Augur GUI → Uninstall (ลบ engine ใน WSL ให้ด้วย) · macOS/Linux ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/augurgui`, Linux: `~/AugurGUI`) และทางลัด (`~/Applications/Augur GUI.app` หรือ `~/.local/share/applications/augur-gui.desktop`)
+ถอนการติดตั้ง: Windows ใช้ Settings → Apps → SmartPhylo → Uninstall (ลบ engine ใน WSL ให้ด้วย) · macOS/Linux ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/smartphylo`, Linux: `~/SmartPhylo`) และทางลัด (`~/Applications/SmartPhylo Build.app` หรือ `~/.local/share/applications/smartphylo-build.desktop`)
 
 ## การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
 
@@ -55,19 +72,19 @@ Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `c
 # 1) ติดตั้ง Miniforge หรือ Miniconda ก่อน
 # 2) สร้าง environment
 conda env create -f environment.yml
-conda activate augur-gui
+conda activate smartphylo
 
 # 3) (ไม่บังคับ) ติดตั้ง Auspice ไว้ดูผลในเครื่อง
 npm install --global auspice
 
 # 4) เปิดโปรแกรม
-python -m augur_gui      # หรือ ./run.sh
+python -m smartphylo_build      # หรือ ./run.sh
 ```
 
 ### Windows
 
 เครื่องมือของ Augur (MAFFT, IQ-TREE) ใช้บน Windows โดยตรงได้ยาก แนะนำใช้ **WSL2 (Ubuntu)**:
-ติดตั้ง WSL2 → ทำขั้นตอน Linux ด้านบนใน Ubuntu → รัน `python -m augur_gui`
+ติดตั้ง WSL2 → ทำขั้นตอน Linux ด้านบนใน Ubuntu → รัน `python -m smartphylo_build`
 (Windows 11 แสดงหน้าต่าง GUI จาก WSL ได้เอง)
 
 ## วิธีใช้
@@ -134,7 +151,7 @@ TH-002	2024-05-XX	Thailand	human
 ## โครงสร้างโค้ด
 
 ```
-augur_gui/
+smartphylo_build/
   pipeline.py   สร้างคำสั่ง augur จากค่าที่ตั้ง (ไม่มี GUI, ทดสอบแยกได้)
   datacheck.py  ตรวจ FASTA กับ metadata
   metabuild.py  ตรรกะของตัวช่วยสร้าง metadata (แปลงวันที่, รวมตาราง, เปลี่ยนชื่อ FASTA)
@@ -170,17 +187,18 @@ Augur เผยแพร่ภายใต้ AGPL-3.0 — ถ้าจะแก
 ค่าที่ตั้งล่าสุดจะถูกจำไว้ใช้กับโปรเจกต์ใหม่
 
 หลังรัน แผง **Results** ในแท็บ Run and view แสดง clock rate และวันที่ของ root พร้อมช่วงความเชื่อมั่น 95%
-ปุ่ม **Open in SmartPhylo** เปิดผลใน SmartPhylo ผ่านเบราว์เซอร์ (offline ไม่อัปโหลดข้อมูล)
-และเมนู **File → Open tree in SmartPhylo…** เปิดไฟล์ต้นไม้ใดก็ได้ (Auspice JSON, timetree.nexus, Newick, BEAST)
-ใช้ SmartPhylo ที่แนบมากับโปรแกรม (`augur_gui/assets/SmartPhylo.html`) หรือเลือกไฟล์อื่นที่ **Settings → SmartPhylo location…**
+ปุ่ม **Open in SmartPhylo View** เปิดผลใน SmartPhylo ผ่านเบราว์เซอร์ (offline ไม่อัปโหลดข้อมูล)
+และเมนู **File → Open tree in SmartPhylo View…** เปิดไฟล์ต้นไม้ใดก็ได้ (Auspice JSON, timetree.nexus, Newick, BEAST)
+ใช้ SmartPhylo ที่แนบมากับโปรแกรม (`view/SmartPhylo.html`) หรือเลือกไฟล์อื่นที่ **Settings → SmartPhylo View location…**
 
 ### แพ็กด้วย PyInstaller
 
 ต้องแนบโฟลเดอร์ข้อมูลไปด้วย (Windows ใช้ `;` แทน `:`):
 
 ```bash
-pyinstaller -n AugurGUI --windowed augur_gui/__main__.py \
-  --add-data "augur_gui/assets:augur_gui/assets" --add-data "augur_gui/data:augur_gui/data"
+pyinstaller -n SmartPhyloBuild --windowed installer/windows/launch.py \
+  --add-data "smartphylo_build/assets:smartphylo_build/assets" --add-data "smartphylo_build/data:smartphylo_build/data" \\
+  --add-data "view/SmartPhylo.html:smartphylo_build/assets"
 ```
 
 ## การทดสอบอัตโนมัติ (GitHub Actions)

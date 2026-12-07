@@ -5,10 +5,10 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from augur_gui.pipeline import ProjectSettings, build_steps, refine_options, validate_settings
-from augur_gui.refine_results import decimal_to_date, read_refine_summary, root_name_from_newick
-from augur_gui.resources import smartphylo_path
-from augur_gui.smartphylo_bridge import build_smartphylo_page
+from smartphylo_build.pipeline import ProjectSettings, build_steps, refine_options, validate_settings
+from smartphylo_build.refine_results import decimal_to_date, read_refine_summary, root_name_from_newick
+from smartphylo_build.resources import smartphylo_path
+from smartphylo_build.smartphylo_bridge import build_smartphylo_page
 
 
 def _project(tmp, dates=("2020-01-05", "2021-03", "2019.5")):

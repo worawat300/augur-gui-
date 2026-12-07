@@ -1,7 +1,7 @@
 # Template: installer/build.py fills in @VERSION@ and @WHEEL@, then runs constructor.
-name: AugurGUI
+name: SmartPhylo
 version: "@VERSION@"
-company: Augur GUI project
+company: SmartPhylo project
 
 channels:
   - conda-forge
@@ -23,9 +23,9 @@ register_envs: false
 license_file: NOTICE.txt
 
 extra_files:
-  - "@WHEEL@": share/augur-gui/@WHEEL@
+  - "@WHEEL@": share/smartphylo/@WHEEL@
 
 post_install: post_install.sh
 
-welcome_text: "This installs Augur GUI with Nextstrain Augur, MAFFT, IQ-TREE, FastTree and SeqKit. Choose 'Install for me only' — no administrator password is needed."  # [osx]
-conclusion_text: "Augur GUI is installed. Open it from Applications in your home folder (~/Applications/Augur GUI)."  # [osx]
+welcome_text: "This installs SmartPhylo Build (build trees with Nextstrain Augur, MAFFT, IQ-TREE, FastTree and SeqKit) and SmartPhylo View (view and style trees). Choose 'Install for me only' — no administrator password is needed."  # [osx]
+conclusion_text: "SmartPhylo is installed. Open SmartPhylo Build or SmartPhylo View from Applications in your home folder, or from Launchpad."  # [osx]

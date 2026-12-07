@@ -20,14 +20,16 @@ def main():
     out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "dist"))
     os.makedirs(out, exist_ok=True)
     version = re.search(r'__version__\s*=\s*"([^"]+)"',
-                        open(os.path.join(ROOT, "augur_gui", "__init__.py"), encoding="utf-8").read()).group(1)
+                        open(os.path.join(ROOT, "smartphylo_build", "__init__.py"), encoding="utf-8").read()).group(1)
+    # SmartPhylo View: single source copy lives in view/; bundle it with the app
+    shutil.copy(os.path.join(ROOT, "view", "SmartPhylo.html"), os.path.join(ROOT, "smartphylo_build", "assets"))
     with tempfile.TemporaryDirectory() as work:
         subprocess.run([sys.executable, "-m", "pip", "wheel", ROOT, "--no-deps", "-w", work], check=True)
-        wheel = os.path.basename(glob.glob(os.path.join(work, "augur_gui-*.whl"))[0])
+        wheel = os.path.basename(glob.glob(os.path.join(work, "smartphylo_build-*.whl"))[0])
         for f in ("post_install.sh",):
             shutil.copy(os.path.join(HERE, f), work)
         with open(os.path.join(work, "NOTICE.txt"), "w", encoding="utf-8") as fh:
-            fh.write(f"Augur GUI {version}\n\n")
+            fh.write(f"SmartPhylo {version} (SmartPhylo Build and SmartPhylo View)\n\n")
             fh.write(open(os.path.join(ROOT, "THIRD_PARTY_NOTICES.md"), encoding="utf-8").read())
         tpl = open(os.path.join(HERE, "construct.yaml.in"), encoding="utf-8").read()
         open(os.path.join(work, "construct.yaml"), "w", encoding="utf-8").write(

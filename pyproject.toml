@@ -3,22 +3,22 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "augur-gui"
+name = "smartphylo-build"
 dynamic = ["version"]
-description = "Desktop GUI for Nextstrain Augur (viruses and bacteria)"
+description = "SmartPhylo Build: phylogenetic and time trees from sequences, powered by Nextstrain Augur"
 readme = "README.md"
 requires-python = ">=3.9"
 # Runtime dependencies (augur, PySide6, mafft, iqtree, seqkit) come from conda — see environment.yml
 dependencies = []
 
 [project.gui-scripts]
-augur-gui = "augur_gui.app:main"
+smartphylo-build = "smartphylo_build.app:main"
 
 [tool.setuptools]
-packages = ["augur_gui"]
+packages = ["smartphylo_build"]
 
 [tool.setuptools.package-data]
-augur_gui = ["assets/*", "data/*"]
+smartphylo_build = ["assets/*", "assets/icons/*", "data/*"]
 
 [tool.setuptools.dynamic]
-version = { attr = "augur_gui.__version__" }
+version = { attr = "smartphylo_build.__version__" }

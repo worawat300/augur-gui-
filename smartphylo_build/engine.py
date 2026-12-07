@@ -2,7 +2,7 @@
 Where Augur runs.
 
 - macOS / Linux: natively (augur from the same conda environment).
-- Windows: inside a dedicated WSL distribution called "AugurGUI" that the Windows installer imports.
+- Windows: inside a dedicated WSL distribution called "SmartPhylo" that the Windows installer imports.
   The GUI stays a normal Windows app; only the augur commands are sent to WSL, with Windows paths
   (C:\\data\\x.fasta) converted to WSL paths (/mnt/c/data/x.fasta).
 
@@ -17,7 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import List, Optional
 
-DISTRO = "AugurGUI"
+DISTRO = "SmartPhylo"
+OLD_DISTROS = ["AugurGUI"]                 # engine names used by earlier versions
 ENGINE_PREFIX = "/opt/augur"              # conda environment inside the distribution
 ENGINE_TAR = "augur-engine.tar.gz"
 WSL_TOOLS = ["augur", "seqkit", "mafft", "iqtree2", "iqtree", "FastTree"]
@@ -97,7 +98,7 @@ def import_cmd(tar: str, install_dir: str, distro: str = DISTRO) -> List[str]:
 
 def default_install_dir() -> str:
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    return os.path.join(base, "AugurGUI", "wsl")
+    return os.path.join(base, "SmartPhylo", "wsl")
 
 
 def bundled_engine_tar() -> Optional[Path]:
@@ -116,5 +117,5 @@ WSL_HELP = (
     "WSL isn't enabled on this computer. Ask your IT staff to run this once in an administrator "
     "terminal, then restart the computer:\n\n"
     "    wsl --install --no-distribution\n\n"
-    "After that, open Augur GUI and choose Settings → Set up Augur engine (WSL)…"
+    "After that, open SmartPhylo Build and choose Settings → Set up Augur engine (WSL)…"
 )

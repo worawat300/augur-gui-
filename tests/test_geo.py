@@ -4,7 +4,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from augur_gui.geo import (add_region_columns, build_lat_longs, gazetteer, standardise_countries,
+from smartphylo_build.geo import (add_region_columns, build_lat_longs, gazetteer, standardise_countries,
                            standardise_provinces, write_lat_longs)
 
 

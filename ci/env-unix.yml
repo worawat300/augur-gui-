@@ -1,4 +1,4 @@
-name: augur-gui-ci
+name: smartphylo-ci
 channels:
   - conda-forge
   - bioconda
