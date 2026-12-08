@@ -26,6 +26,9 @@ def test_wrap():
     cmd = wsl_wrap(["iqtree", "-s", r"C:\d\aln.fasta", "--prefix", r"C:\d\results\iqtree\x"])
     assert cmd[7] == "/opt/augur/bin/iqtree" and cmd[9] == "/mnt/c/d/aln.fasta"
     assert wsl_wrap(["epa-ng", "--tree", "D:/t.nwk"])[7:] == ["/opt/augur/bin/epa-ng", "--tree", "/mnt/d/t.nwk"]
+    cmd = wsl_wrap(["mafft", "--auto", r"C:\d\in.fasta"], stdout=r"C:\d\out.fasta")
+    assert cmd[7:12] == ["/bin/sh", "-c", 'o="$1"; shift; exec "$@" > "$o"', "sh", "/mnt/c/d/out.fasta"]
+    assert cmd[12:] == ["/opt/augur/bin/mafft", "--auto", "/mnt/c/d/in.fasta"]
 
 
 def test_decode():

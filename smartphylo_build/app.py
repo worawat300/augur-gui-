@@ -931,15 +931,16 @@ class MainWindow(QMainWindow):
                 self._log(msg, "#2e7d32")
             QTimer.singleShot(0, lambda: self._step_finished(0, QProcess.NormalExit))
             return
-        if self._use_wsl():
-            args = wsl_wrap(st.args)
+        wsl = self._use_wsl()
+        if wsl:      # in WSL the stdout redirection happens inside Linux
+            args = wsl_wrap(st.args, stdout=st.stdout)
         else:
             args = resolve_args(st.args, self._env.value("PATH"))
         self._log(("[WSL] $ " if self._use_wsl() else "$ ") + as_text(st.args) +
                   (f" > {st.stdout}" if st.stdout else ""), "#555555")
         self.proc = QProcess(self)
         self.proc.setProcessEnvironment(self._env)
-        if st.stdout:                    # e.g. MAFFT writes the alignment to stdout
+        if st.stdout and not wsl:        # e.g. MAFFT writes the alignment to stdout
             self.proc.setStandardOutputFile(st.stdout)
             self.proc.readyReadStandardError.connect(self._read_stderr)
         else:

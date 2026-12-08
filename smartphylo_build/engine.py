@@ -52,14 +52,19 @@ def wsl_tool(program: str) -> str:
     return "augur" if base.lower().startswith("augur") else base
 
 
-def wsl_wrap(args: List[str], distro: str = DISTRO, prefix: str = ENGINE_PREFIX) -> List[str]:
+def wsl_wrap(args: List[str], distro: str = DISTRO, prefix: str = ENGINE_PREFIX, stdout: str = "") -> List[str]:
     """Turn ['augur', 'filter', '--sequences', 'C:\\x.fasta', ...] into a wsl.exe command.
 
     --exec runs the program without a shell, so spaces in paths need no quoting.
+    stdout: a file for the program's standard output (e.g. MAFFT); the redirection is done
+    inside Linux, because passing a Windows file handle through wsl.exe is not reliable.
     """
-    return ["wsl.exe", "-d", distro, "--exec", "/usr/bin/env",
-            f"PATH={prefix}/bin:/usr/local/bin:/usr/bin:/bin", "LC_ALL=C.UTF-8",
-            f"{prefix}/bin/{wsl_tool(args[0])}", *[to_wsl_path(a) for a in args[1:]]]
+    head = ["wsl.exe", "-d", distro, "--exec", "/usr/bin/env",
+            f"PATH={prefix}/bin:/usr/local/bin:/usr/bin:/bin", "LC_ALL=C.UTF-8"]
+    prog = [f"{prefix}/bin/{wsl_tool(args[0])}", *[to_wsl_path(a) for a in args[1:]]]
+    if stdout:
+        return head + ["/bin/sh", "-c", 'o="$1"; shift; exec "$@" > "$o"', "sh", to_wsl_path(stdout)] + prog
+    return head + prog
 
 
 def wsl_tool_check_cmd(distro: str = DISTRO, prefix: str = ENGINE_PREFIX) -> List[str]:

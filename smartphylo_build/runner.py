@@ -49,7 +49,7 @@ def make_dirs(st: Step) -> None:
             os.makedirs(d, exist_ok=True)
 
 
-def run_step(st: Step, wrap: Optional[Callable[[List[str]], List[str]]] = None,
+def run_step(st: Step, wrap: Optional[Callable[..., List[str]]] = None,
              path: Optional[str] = None, timeout: int = 3600) -> Tuple[bool, str]:
     """Run one step to the end. Returns (ok, log text)."""
     make_dirs(st)
@@ -58,14 +58,20 @@ def run_step(st: Step, wrap: Optional[Callable[[List[str]], List[str]]] = None,
             return True, st.func() or ""
         except Exception as e:  # noqa: BLE001
             return False, f"{type(e).__name__}: {e}"
-    args = wrap(st.args) if wrap else resolve_args(st.args, path)
-    if st.stdout:
+    if wrap:      # e.g. engine.wsl_wrap: the wrapper does the stdout redirection itself
+        args = wrap(st.args, stdout=st.stdout) if st.stdout else wrap(st.args)
+        p = subprocess.run(args, capture_output=True, timeout=timeout)
+        log = (p.stdout + p.stderr).decode("utf-8", "replace")
+    elif st.stdout:
+        args = resolve_args(st.args, path)
         with open(st.stdout, "wb") as out:
             p = subprocess.run(args, stdout=out, stderr=subprocess.PIPE, timeout=timeout)
         log = p.stderr.decode("utf-8", "replace")
     else:
-        p = subprocess.run(args, capture_output=True, timeout=timeout)
+        p = subprocess.run(resolve_args(st.args, path), capture_output=True, timeout=timeout)
         log = (p.stdout + p.stderr).decode("utf-8", "replace")
+    if p.returncode != 0:
+        log += f"\n(exit code {p.returncode})"
     ok = p.returncode == 0 and all(os.path.exists(o) for o in st.outputs)
     if p.returncode == 0 and not ok:
         log += "\nExpected output missing: " + ", ".join(o for o in st.outputs if not os.path.exists(o))
