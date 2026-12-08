@@ -63,6 +63,7 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
         os.makedirs(os.path.join(s.output_dir, "results"), exist_ok=True)
         os.makedirs(os.path.join(s.output_dir, "auspice"), exist_ok=True)
         t0 = time.time()
+        print(f"[{mode}] START {st.key}: {' '.join(st.args)[:300]}", flush=True)
         try:
             wrap = None
             if WSL:

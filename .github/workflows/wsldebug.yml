@@ -19,8 +19,14 @@ jobs:
           wsl --import SmartPhylo C:\wsl\SmartPhylo engine\augur-engine.tar.gz --version 1
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - name: MAFFT through WSL, several ways
+      - name: Replay the workflows through WSL
+        timeout-minutes: 12
+        continue-on-error: true
         run: |
           git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
           $env:AUGUR_GUI_ENGINE = "wsl"; $env:SMARTPHYLO_STEP_TIMEOUT = "180"
-          python ci/phase0_run.py ../zika out dbg
+          New-Item -ItemType Directory -Force out | Out-Null
+          python -u ci/phase0_run.py ../zika out dbg *> out/progress.log
+      - name: Show progress
+        if: always()
+        run: Get-Content out/progress.log -ErrorAction SilentlyContinue | Select-String -NotMatch "^STEP|^ +[0-9]+ / "

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
 from typing import Callable, List, Optional, Tuple
 
 from .pipeline import Step
@@ -52,35 +53,41 @@ def make_dirs(st: Step) -> None:
 def run_step(st: Step, wrap: Optional[Callable[..., List[str]]] = None,
              path: Optional[str] = None, timeout: int = 3600) -> Tuple[bool, str]:
     """Run one step to the end. Returns (ok, log text)."""
-    try:
-        return _run_step(st, wrap, path, timeout)
-    except subprocess.TimeoutExpired as e:
-        out = b"".join(x for x in (e.stdout, e.stderr) if isinstance(x, bytes)).decode("utf-8", "replace")
-        return False, out + f"\n(stopped after {timeout} s)"
-
-
-def _run_step(st: Step, wrap, path, timeout) -> Tuple[bool, str]:
     make_dirs(st)
     if st.func is not None:
         try:
             return True, st.func() or ""
         except Exception as e:  # noqa: BLE001
             return False, f"{type(e).__name__}: {e}"
+    stdout_file = ""
     if wrap:      # e.g. engine.wsl_wrap: the wrapper does the stdout redirection itself
         args = wrap(st.args, stdout=st.stdout) if st.stdout else wrap(st.args)
-        p = subprocess.run(args, capture_output=True, timeout=timeout)
-        log = (p.stdout + p.stderr).decode("utf-8", "replace")
-    elif st.stdout:
-        args = resolve_args(st.args, path)
-        with open(st.stdout, "wb") as out:
-            p = subprocess.run(args, stdout=out, stderr=subprocess.PIPE, timeout=timeout)
-        log = p.stderr.decode("utf-8", "replace")
     else:
-        p = subprocess.run(resolve_args(st.args, path), capture_output=True, timeout=timeout)
-        log = (p.stdout + p.stderr).decode("utf-8", "replace")
-    if p.returncode != 0:
-        log += f"\n(exit code {p.returncode})"
-    ok = p.returncode == 0 and all(os.path.exists(o) for o in st.outputs)
-    if p.returncode == 0 and not ok:
+        args = resolve_args(st.args, path)
+        stdout_file = st.stdout
+    # output goes to temporary files, not pipes: a time limit then always works, even when a program
+    # started through wsl.exe keeps running after wsl.exe is stopped
+    with tempfile.TemporaryFile() as err, tempfile.TemporaryFile() as tmp_out:
+        out = open(stdout_file, "wb") if stdout_file else tmp_out
+        try:
+            p = subprocess.Popen(args, stdout=out, stderr=err, stdin=subprocess.DEVNULL)
+            try:
+                code = p.wait(timeout=timeout)
+                note = ""
+            except subprocess.TimeoutExpired:
+                p.kill()
+                code, note = -1, f"\n(stopped after {timeout} s)"
+        finally:
+            if stdout_file:
+                out.close()
+        logs = []
+        for f in ([] if stdout_file else [tmp_out]) + [err]:
+            f.seek(0)
+            logs.append(f.read().decode("utf-8", "replace"))
+    log = "".join(logs) + note
+    if code != 0:
+        log += f"\n(exit code {code})"
+    ok = code == 0 and all(os.path.exists(o) for o in st.outputs)
+    if code == 0 and not ok:
         log += "\nExpected output missing: " + ", ".join(o for o in st.outputs if not os.path.exists(o))
     return ok, log
