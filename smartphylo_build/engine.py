@@ -52,6 +52,11 @@ def wsl_tool(program: str) -> str:
     return "augur" if base.lower().startswith("augur") else base
 
 
+# stdout → the file; stderr → a temp file that is shown afterwards (MAFFT writes to /dev/stderr, which
+# can't be opened when stderr is a pipe back to Windows under WSL1)
+WSL_REDIRECT = ('o="$1"; shift; e=$(mktemp); "$@" > "$o" 2> "$e"; s=$?; cat "$e" >&2; rm -f "$e"; exit $s')
+
+
 def wsl_wrap(args: List[str], distro: str = DISTRO, prefix: str = ENGINE_PREFIX, stdout: str = "") -> List[str]:
     """Turn ['augur', 'filter', '--sequences', 'C:\\x.fasta', ...] into a wsl.exe command.
 
@@ -63,7 +68,7 @@ def wsl_wrap(args: List[str], distro: str = DISTRO, prefix: str = ENGINE_PREFIX,
             f"PATH={prefix}/bin:/usr/local/bin:/usr/bin:/bin", "LC_ALL=C.UTF-8"]
     prog = [f"{prefix}/bin/{wsl_tool(args[0])}", *[to_wsl_path(a) for a in args[1:]]]
     if stdout:
-        return head + ["/bin/sh", "-c", 'o="$1"; shift; exec "$@" > "$o"', "sh", to_wsl_path(stdout)] + prog
+        return head + ["/bin/sh", "-c", WSL_REDIRECT, "sh", to_wsl_path(stdout)] + prog
     return head + prog
 
 
