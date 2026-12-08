@@ -13,7 +13,7 @@ out = os.path.abspath("dbg_out.fasta")
 def go(label, args, **kw):
     print(f"\n===== {label}\n$ {' '.join(args)}", flush=True)
     try:
-        p = subprocess.run(args, capture_output=True, timeout=120, **kw)
+        p = subprocess.run(args, capture_output=True, timeout=400, **kw)
         print("exit", p.returncode, "| stdout bytes", len(p.stdout))
         print((p.stdout[-1500:] + b"\n--- stderr ---\n" + p.stderr[-3000:]).decode("utf-8", "replace"))
     except subprocess.TimeoutExpired as e:
@@ -32,3 +32,16 @@ go("augur-like options", wsl_wrap(["mafft", "--reorder", "--anysymbol", "--nomem
                                   stdout=out), stdin=subprocess.DEVNULL)
 go("bash -x trace (first lines)", wsl_wrap(["bash", "-c", "bash -x /opt/augur/bin/mafft --auto --thread 2 \"$1\" 2>&1 >/dev/null | head -80", "x", src]),
    stdin=subprocess.DEVNULL)
+
+# IQ-TREE timing under WSL (ModelFinder + UFBoot + SH-aLRT), output in a Windows folder like the app does
+import time  # noqa: E402
+aln = os.path.abspath("dbg_aln.fasta")
+subprocess.run(wsl_wrap(["mafft", "--quiet", "--auto", "--thread", "2", src], stdout=aln), stdin=subprocess.DEVNULL)
+os.makedirs("dbg_iq", exist_ok=True)
+for label, extra in [("GTR+G, UFBoot+SH-aLRT", ["-m", "GTR+G", "-B", "1000", "-alrt", "1000"]),
+                     ("MFP, UFBoot+SH-aLRT", ["-m", "MFP", "-B", "1000", "-alrt", "1000"])]:
+    t0 = time.time()
+    go(f"iqtree {label}", wsl_wrap(["iqtree", "-s", aln, *extra, "-T", "2", "--prefix",
+                                    os.path.abspath(os.path.join("dbg_iq", label[:3])), "-redo"]),
+       stdin=subprocess.DEVNULL)
+    print(f"took {time.time() - t0:.0f} s", flush=True)
