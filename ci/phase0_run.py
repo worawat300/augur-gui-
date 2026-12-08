@@ -162,7 +162,7 @@ def new_workflows(v: ProjectSettings, out: str, label: str, data: str) -> list:
 
     # IQ-TREE only, raw input (MAFFT --auto), with outgroup
     q = ProjectSettings(workflow="iqtree", name="iq_raw", output_dir=os.path.join(base, "iq_raw"), threads=2,
-                        sequences=raw, iq_outgroup=recs[0][0])
+                        sequences=raw, iq_outgroup=next(tasks.read_fasta(raw))[0])
     res += run_steps("iqtree-raw", q)
     rep = tasks.read_iqtree_report(iqtree_report_path(q))
     res.append(_check("iqtree-raw", "report", "model" in rep and "logl" in rep, json.dumps(rep)[:200]))
