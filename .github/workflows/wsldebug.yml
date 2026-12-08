@@ -1,0 +1,25 @@
+name: WSL debug
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: "run with the augur-engine artifact", required: true }
+jobs:
+  debug:
+    runs-on: windows-2022
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Vampire/setup-wsl@v3
+        with: { distribution: Ubuntu-22.04 }
+      - uses: actions/download-artifact@v4
+        with: { name: augur-engine, path: engine, run-id: "${{ inputs.run_id }}", github-token: "${{ github.token }}" }
+      - run: |
+          wsl --set-default-version 1
+          New-Item -ItemType Directory -Force C:\wsl\SmartPhylo | Out-Null
+          wsl --import SmartPhylo C:\wsl\SmartPhylo engine\augur-engine.tar.gz --version 1
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: MAFFT through WSL, several ways
+        run: |
+          git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
+          python ci/wsl_debug.py ../zika/data/sequences.fasta
