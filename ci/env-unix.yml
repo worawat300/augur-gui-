@@ -9,3 +9,8 @@ dependencies:
   - iqtree
   - fasttree
   - pyside6
+  - seqkit
+  - epa-ng
+  - gappa
+  - usher
+  - ucsc-fatovcf

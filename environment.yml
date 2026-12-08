@@ -8,6 +8,11 @@ dependencies:
   - mafft
   - iqtree
   - fasttree
+  - seqkit
+  - epa-ng
+  - gappa
+  - usher
+  - ucsc-fatovcf
   - nodejs=20
   - pip
   - pip:

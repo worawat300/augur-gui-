@@ -15,6 +15,10 @@ specs:
   - iqtree
   - fasttree
   - seqkit
+  - epa-ng
+  - gappa
+  - usher
+  - ucsc-fatovcf
   - pyside6
 
 installer_type: pkg  # [osx]
@@ -27,5 +31,5 @@ extra_files:
 
 post_install: post_install.sh
 
-welcome_text: "This installs SmartPhylo Build (build trees with Nextstrain Augur, MAFFT, IQ-TREE, FastTree and SeqKit) and SmartPhylo View (view and style trees). Choose 'Install for me only' — no administrator password is needed."  # [osx]
+welcome_text: "This installs SmartPhylo Build (build trees with Nextstrain Augur, MAFFT, IQ-TREE, FastTree, SeqKit, EPA-ng, gappa and UShER) and SmartPhylo View (view and style trees). Choose 'Install for me only' — no administrator password is needed."  # [osx]
 conclusion_text: "SmartPhylo is installed. Open SmartPhylo Build or SmartPhylo View from Applications in your home folder, or from Launchpad."  # [osx]

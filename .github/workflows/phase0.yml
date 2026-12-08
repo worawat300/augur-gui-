@@ -39,8 +39,11 @@ jobs:
           python tests/test_geo.py
           python tests/test_timetree.py
           python tests/test_engine.py
-      - name: Augur pipeline (every step)
-        run: python ci/phase0_run.py ../zika out ${{ matrix.label }}
+          python tests/test_workflows.py
+      - name: Augur pipeline (every step) and the IQ-TREE / existing-tree workflows
+        run: |
+          python ci/phase0_run.py ../zika out ${{ matrix.label }}
+          python -c "import json,glob,sys; r=json.load(open(glob.glob('out/report-*.json')[0])); bad=[(s['mode'],s['step']) for s in r['steps'] if s['ok'] is False]; print('failed steps:', bad); sys.exit(1 if bad else 0)"
       - name: GUI smoke test (offscreen)
         run: python ci/gui_smoke.py ../zika out
       - uses: actions/upload-artifact@v4
@@ -126,6 +129,7 @@ jobs:
           python tests/test_geo.py
           python tests/test_timetree.py
           python tests/test_engine.py
+          python tests/test_workflows.py
       - name: Augur pipeline — clean PATH (like a normal office PC, no Git Bash)
         continue-on-error: true
         run: |

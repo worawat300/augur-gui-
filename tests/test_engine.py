@@ -21,6 +21,11 @@ def test_wrap():
     assert cmd[8:] == ["filter", "--sequences", "/mnt/c/d/s.fasta", "--min-date", "2012"]
     assert wsl_tool_check_cmd()[-3].endswith("/python")
     assert import_cmd("E:\\a.tar.gz", "C:\\x")[:3] == ["wsl.exe", "--import", "SmartPhylo"]
+    # any augur path → the engine's augur; other tools keep their name
+    assert wsl_wrap([r"C:\Users\me\augur.exe", "--version"])[7] == "/opt/augur/bin/augur"
+    cmd = wsl_wrap(["iqtree", "-s", r"C:\d\aln.fasta", "--prefix", r"C:\d\results\iqtree\x"])
+    assert cmd[7] == "/opt/augur/bin/iqtree" and cmd[9] == "/mnt/c/d/aln.fasta"
+    assert wsl_wrap(["epa-ng", "--tree", "D:/t.nwk"])[7:] == ["/opt/augur/bin/epa-ng", "--tree", "/mnt/d/t.nwk"]
 
 
 def test_decode():

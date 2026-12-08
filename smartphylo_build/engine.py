@@ -21,7 +21,7 @@ DISTRO = "SmartPhylo"
 OLD_DISTROS = ["AugurGUI"]                 # engine names used by earlier versions
 ENGINE_PREFIX = "/opt/augur"              # conda environment inside the distribution
 ENGINE_TAR = "augur-engine.tar.gz"
-WSL_TOOLS = ["augur", "seqkit", "mafft", "iqtree2", "iqtree", "FastTree"]
+WSL_TOOLS = ["augur", "seqkit", "mafft", "iqtree2", "iqtree", "FastTree", "epa-ng", "gappa", "usher", "faToVcf"]
 
 _DRIVE = re.compile(r"^([A-Za-z]):[\\/](.*)$")
 
@@ -43,6 +43,15 @@ def to_wsl_path(path: str) -> str:
     return f"/mnt/{m.group(1).lower()}/{rest}"
 
 
+def wsl_tool(program: str) -> str:
+    """Program name inside the engine: any augur path → augur; other tools keep their name
+    (the engine has an 'iqtree' link to the installed IQ-TREE)."""
+    base = re.split(r"[\\/]", program)[-1]
+    if base.lower().endswith(".exe"):
+        base = base[:-4]
+    return "augur" if base.lower().startswith("augur") else base
+
+
 def wsl_wrap(args: List[str], distro: str = DISTRO, prefix: str = ENGINE_PREFIX) -> List[str]:
     """Turn ['augur', 'filter', '--sequences', 'C:\\x.fasta', ...] into a wsl.exe command.
 
@@ -50,7 +59,7 @@ def wsl_wrap(args: List[str], distro: str = DISTRO, prefix: str = ENGINE_PREFIX)
     """
     return ["wsl.exe", "-d", distro, "--exec", "/usr/bin/env",
             f"PATH={prefix}/bin:/usr/local/bin:/usr/bin:/bin", "LC_ALL=C.UTF-8",
-            f"{prefix}/bin/augur", *[to_wsl_path(a) for a in args[1:]]]
+            f"{prefix}/bin/{wsl_tool(args[0])}", *[to_wsl_path(a) for a in args[1:]]]
 
 
 def wsl_tool_check_cmd(distro: str = DISTRO, prefix: str = ENGINE_PREFIX) -> List[str]:
