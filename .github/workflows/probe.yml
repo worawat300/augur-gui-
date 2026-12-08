@@ -1,0 +1,14 @@
+name: Probe packages
+on: workflow_dispatch
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: mamba-org/setup-micromamba@v2
+        with: { init-shell: bash, environment-name: p, create-args: python=3.11 }
+      - shell: bash -el {0}
+        run: |
+          for p in usher epa-ng gappa ucsc-fatovcf; do echo "== $p"; micromamba search -c conda-forge -c bioconda "$p" 2>&1 | tail -4; done
