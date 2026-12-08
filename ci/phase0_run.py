@@ -68,7 +68,7 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
             if WSL:
                 from smartphylo_build.engine import wsl_wrap
                 wrap = wsl_wrap
-            ok, log = run_step(st, wrap=wrap, timeout=1800)
+            ok, log = run_step(st, wrap=wrap, timeout=600 if WSL else 1800)
         except Exception as e:  # noqa: BLE001
             ok, log = False, f"{type(e).__name__}: {e}"
         tail = "\n".join(log.strip().splitlines()[-25:])

@@ -52,6 +52,14 @@ def make_dirs(st: Step) -> None:
 def run_step(st: Step, wrap: Optional[Callable[..., List[str]]] = None,
              path: Optional[str] = None, timeout: int = 3600) -> Tuple[bool, str]:
     """Run one step to the end. Returns (ok, log text)."""
+    try:
+        return _run_step(st, wrap, path, timeout)
+    except subprocess.TimeoutExpired as e:
+        out = b"".join(x for x in (e.stdout, e.stderr) if isinstance(x, bytes)).decode("utf-8", "replace")
+        return False, out + f"\n(stopped after {timeout} s)"
+
+
+def _run_step(st: Step, wrap, path, timeout) -> Tuple[bool, str]:
     make_dirs(st)
     if st.func is not None:
         try:

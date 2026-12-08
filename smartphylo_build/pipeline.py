@@ -333,6 +333,11 @@ def refine_options(s: ProjectSettings) -> RefineOptions:
     )
 
 
+def _threads(s: ProjectSettings) -> str:
+    """CPU threads for IQ-TREE / EPA-ng / UShER: IQ-TREE 3 refuses more threads than CPU cores."""
+    return str(max(1, min(s.threads, os.cpu_count() or 1)))
+
+
 def _iqtree_args(s: ProjectSettings, alignment: str, prefix: str, model: str = "",
                  support: bool = True) -> List[str]:
     args = ["iqtree", "-s", alignment, "-m", model or s.iq_model.strip() or "MFP"]
@@ -340,7 +345,7 @@ def _iqtree_args(s: ProjectSettings, alignment: str, prefix: str, model: str = "
         args += ["-B", str(UFBOOT_REPS)]
     if support and s.iq_alrt:
         args += ["-alrt", str(ALRT_REPS)]
-    return args + ["-T", str(max(1, s.threads)), "--prefix", prefix, "-redo"]
+    return args + ["-T", _threads(s), "--prefix", prefix, "-redo"]
 
 
 def _paths(s: ProjectSettings):
@@ -552,7 +557,7 @@ def _steps_existing(s: ProjectSettings) -> List[Step]:
         steps.append(Step("query", "Pick out the new sequences", ["(internal)", "extract"], [query],
                           func=lambda: tasks.extract_records(combined, s.new_sequences, query)))
         steps.append(Step("model", "Estimate model parameters on the existing tree (IQ-TREE)",
-                          ["iqtree", "-s", ref_aln, "-te", tree_plain, "-m", "GTR+G", "-T", str(max(1, s.threads)),
+                          ["iqtree", "-s", ref_aln, "-te", tree_plain, "-m", "GTR+G", "-T", _threads(s),
                            "--prefix", pl("model"), "-redo"], [pl("model.iqtree")]))
         steps.append(Step("epa-model", "Prepare the EPA-ng model", ["(internal)", "epa-model"], [pl("epa_model.txt")],
                           func=lambda: tasks.epa_model_file(pl("model.iqtree"), pl("epa_model.txt"), ref_aln)))
@@ -560,7 +565,7 @@ def _steps_existing(s: ProjectSettings) -> List[Step]:
         steps.append(Step("place", "Place new samples (EPA-ng)",
                           ["epa-ng", "--tree", tree_plain, "--ref-msa", ref_aln, "--query", query,
                            "--model", pl("epa_model.txt"), "--outdir", p("placement"), "--redo",
-                           "--threads", str(max(1, s.threads))], [jplace]))
+                           "--threads", _threads(s)], [jplace]))
         steps.append(Step("graft", "Add the placed samples to the tree (gappa)",
                           ["gappa", "examine", "graft", "--jplace-path", jplace, "--out-dir", p("placement"),
                            "--allow-file-overwriting"], [pl("epa_result.newick")]))
@@ -571,7 +576,7 @@ def _steps_existing(s: ProjectSettings) -> List[Step]:
                           ["faToVcf", f"-ref={ref}", combined, pl("combined.vcf")], [pl("combined.vcf")]))
         steps.append(Step("place", "Place new samples (UShER)",
                           ["usher", "-t", tree_plain, "-v", pl("combined.vcf"), "-o", pl("usher.pb"),
-                           "-d", pl("usher"), "-u", "-T", str(max(1, s.threads))], [pl("usher.pb")]))
+                           "-d", pl("usher"), "-u", "-T", _threads(s)], [pl("usher.pb")]))
         steps.append(Step("usher-tree", "Collect the UShER tree", ["(internal)", "usher-tree"],
                           [pl("usher_tree.nwk")],
                           func=lambda: tasks.collect_usher_tree(pl("usher"), pl("usher_tree.nwk"))))
