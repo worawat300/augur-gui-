@@ -106,6 +106,34 @@ def installed_distros(timeout: int = 20) -> Optional[List[str]]:
     return [n.strip().strip("\x00") for n in _decode(p.stdout).splitlines() if n.strip().strip("\x00")]
 
 
+def parse_wsl_versions(text: str) -> dict:
+    """'wsl -l -v' output → {distribution name: WSL version (1 or 2)}."""
+    res = {}
+    for line in text.splitlines():
+        parts = line.replace("*", " ").strip().strip("\x00").split()
+        if len(parts) >= 3 and parts[-1] in ("1", "2"):
+            res[" ".join(parts[:-2])] = int(parts[-1])
+    return res
+
+
+def wsl_version(distro: str = DISTRO, timeout: int = 20) -> Optional[int]:
+    """WSL version (1 or 2) the engine runs on, or None if unknown."""
+    exe = wsl_exe()
+    if not exe:
+        return None
+    try:
+        p = subprocess.run([exe, "-l", "-v"], capture_output=True, timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return parse_wsl_versions(_decode(p.stdout)).get(distro)
+
+
+USHER_WSL1 = ("UShER doesn't run on WSL 1, and the SmartPhylo engine on this computer uses WSL 1. "
+              "Choose EPA-ng instead, or switch the engine to WSL 2 (needs virtualisation enabled): "
+              "open PowerShell and run  wsl --set-version SmartPhylo 2")
+
+
 def engine_installed(distro: str = DISTRO) -> bool:
     names = installed_distros()
     return bool(names) and distro in names

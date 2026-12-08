@@ -3,7 +3,9 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from smartphylo_build.engine import _decode, import_cmd, is_unc, to_wsl_path, wsl_tool_check_cmd, wsl_wrap
+from smartphylo_build.engine import (
+    _decode, import_cmd, is_unc, parse_wsl_versions, to_wsl_path, wsl_tool_check_cmd, wsl_wrap,
+)
 
 
 def test_paths():
@@ -29,6 +31,11 @@ def test_wrap():
     cmd = wsl_wrap(["mafft", "--auto", r"C:\d\in.fasta"], stdout=r"C:\d\out.fasta")
     assert cmd[7:9] == ["/bin/sh", "-c"] and cmd[10:12] == ["sh", "/mnt/c/d/out.fasta"]
     assert cmd[12:] == ["/opt/augur/bin/mafft", "--auto", "/mnt/c/d/in.fasta"]
+
+
+def test_wsl_versions():
+    txt = "  NAME            STATE           VERSION\r\n* Ubuntu-22.04    Running         2\r\n  SmartPhylo      Stopped         1\r\n"
+    assert parse_wsl_versions(_decode(txt.encode("utf-16-le"))) == {"Ubuntu-22.04": 2, "SmartPhylo": 1}
 
 
 def test_decode():

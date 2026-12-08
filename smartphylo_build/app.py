@@ -22,8 +22,8 @@ from PySide6.QtWidgets import (
 
 from .builder_ui import MetadataBuilder
 from .engine import (
-    DISTRO, OLD_DISTROS, WSL_HELP, _decode, bundled_engine_tar, default_install_dir, import_cmd, installed_distros,
-    is_unc, is_windows, wsl_exe, wsl_tool_check_cmd, wsl_wrap,
+    DISTRO, OLD_DISTROS, USHER_WSL1, WSL_HELP, _decode, bundled_engine_tar, default_install_dir, import_cmd, installed_distros,
+    is_unc, is_windows, wsl_exe, wsl_tool_check_cmd, wsl_version, wsl_wrap,
 )
 from .datacheck import check_inputs, read_metadata
 from .pipeline import (
@@ -879,6 +879,9 @@ class MainWindow(QMainWindow):
             if unc:
                 errs.append("Network paths (\\\\server\\…) can't be used by the WSL engine — copy the files "
                             "to a local drive or a mapped drive letter: " + ", ".join(unc))
+        if (not errs and self._use_wsl() and s.workflow == "existing" and s.existing_mode == "add"
+                and s.placement == "usher" and wsl_version() == 1):
+            errs.append(USHER_WSL1)
         if not errs and not self._use_wsl():
             path = self._augur_env(s.augur_cmd).value("PATH")
             need = sorted({st.args[0] for st in build_steps(s) if st.func is None and st.args[0] != s.augur_cmd})

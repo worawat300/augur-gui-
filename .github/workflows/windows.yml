@@ -122,6 +122,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
           $env:AUGUR_GUI_ENGINE = "wsl"
+          $env:SMARTPHYLO_SKIP_USHER = "1"   # hosted runners only have WSL 1, where UShER hangs; the app blocks UShER on WSL 1
           python ci/phase0_run.py ../zika out windows-wsl
           python -c "import json,glob,sys; r=json.load(open(glob.glob('out/report-*.json')[0])); bad=[(s['mode'],s['step']) for s in r['steps'] if s['ok'] is False]; print('failed steps:', bad); sys.exit(1 if bad else 0)"
 

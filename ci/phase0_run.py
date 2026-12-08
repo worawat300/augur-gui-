@@ -189,7 +189,8 @@ def new_workflows(v: ProjectSettings, out: str, label: str, data: str) -> list:
     res.append(_check("iqtree-aln", "support-labels", len(labels) > 5 and "/" in labels[0], ", ".join(labels[:5])))
 
     meta = os.path.join(data, "metadata.tsv")
-    for engine in ("iqtree", "epa-ng", "usher"):
+    engines = ["iqtree", "epa-ng"] + ([] if os.environ.get("SMARTPHYLO_SKIP_USHER") == "1" else ["usher"])
+    for engine in engines:
         e = ProjectSettings(workflow="existing", existing_mode="add", name=f"add_{engine}",
                             output_dir=os.path.join(base, f"add_{engine}"), threads=2,
                             existing_tree=old_tree, existing_alignment=old_aln, new_sequences=new_raw,
