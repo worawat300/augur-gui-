@@ -201,6 +201,16 @@ def main():
         assert os.path.isfile(os.path.join(run, "results", "SmartPhylo_tree.html"))
 
     step("SmartPhylo errors and File → Open tree", smartphylo_errors)
+
+    def about_box():
+        n = len(MESSAGES)
+        orig = QMessageBox.about
+        QMessageBox.about = staticmethod(lambda parent, title, text: MESSAGES.append(f"about: {text}"))
+        w.about()
+        QMessageBox.about = orig
+        assert any("Dr. Worawat Dangsagul, Ph.D." in m and "worawat.d@dmsc.mail.go.th" in m for m in MESSAGES[n:])
+
+    step("About shows the developer", about_box)
     w._set_running(False)
     w.close()
     app.processEvents()

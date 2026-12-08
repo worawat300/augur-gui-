@@ -1023,6 +1023,8 @@ class MainWindow(QMainWindow):
                           f"<b>SmartPhylo Build {__version__}</b><br>"
                           "Build phylogenetic trees and time trees from sequences, for viruses and bacteria.<br><br>"
                           "Part of the SmartPhylo suite, with <b>SmartPhylo View</b> for viewing and styling trees.<br><br>"
+                          "Developer: <b>Dr. Worawat Dangsagul, Ph.D.</b><br>"
+                          "E-mail: <a href='mailto:worawat.d@dmsc.mail.go.th'>worawat.d@dmsc.mail.go.th</a><br><br>"
                           "Powered by <a href='https://docs.nextstrain.org/projects/augur/'>Nextstrain Augur</a>, "
                           "TreeTime, MAFFT, IQ-TREE, FastTree and SeqKit. SmartPhylo is not affiliated with "
                           "or endorsed by Nextstrain.")
