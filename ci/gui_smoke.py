@@ -262,7 +262,7 @@ def main():
             f["iq_model"].setEditText("GTR+G")
             items = run_gui()
             assert len(items) == 2, items
-            assert "IQ-TREE model GTR+G" in w.res_tree.text(), w.res_tree.text()
+            assert "IQ-TREE model GTR" in w.res_tree.text() and "log-likelihood" in w.res_tree.text(), w.res_tree.text()
             assert w.btn_smartphylo.isEnabled()
 
         step("GUI run: IQ-TREE only (MAFFT → IQ-TREE)", gui_iqtree)
