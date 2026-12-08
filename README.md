@@ -64,7 +64,7 @@ Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `c
 
 ตัวติดตั้งติดตั้งทั้ง SmartPhylo Build และ SmartPhylo View พร้อมทางลัดและไอคอนของแต่ละโปรแกรม
 
-ดาวน์โหลดตัวติดตั้งจากหน้า **Releases** ของ repo นี้ — รวม Augur, MAFFT, IQ-TREE, FastTree, SeqKit และ Python ไว้ครบ ไม่ต้องติดตั้งอะไรเพิ่ม ไม่ต้องใช้สิทธิ์ admin
+ดาวน์โหลดตัวติดตั้งจากหน้า **Releases** ของ repo นี้ — รวม Augur, MAFFT, IQ-TREE, FastTree, SeqKit, EPA-ng, gappa, UShER และ Python ไว้ครบ ไม่ต้องติดตั้งอะไรเพิ่ม ไม่ต้องใช้สิทธิ์ admin
 
 - **macOS** (`SmartPhylo-<เวอร์ชัน>-MacOSX-arm64.pkg` สำหรับชิป Apple, `-x86_64.pkg` สำหรับ Intel)
   ดับเบิลคลิก → เลือก **Install for me only** → เปิดโปรแกรมจาก `~/Applications/SmartPhylo Build`
@@ -81,6 +81,13 @@ Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `c
   ถ้า Windows SmartScreen เตือน: กด More info → Run anyway (ตัวติดตั้งยังไม่ได้ลงนาม)
 
 ถอนการติดตั้ง: Windows ใช้ Settings → Apps → SmartPhylo → Uninstall (ลบ engine ใน WSL ให้ด้วย) · macOS/Linux ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/smartphylo`, Linux: `~/SmartPhylo`) และทางลัด (`~/Applications/SmartPhylo Build.app` หรือ `~/.local/share/applications/smartphylo-build.desktop`)
+
+อัปเดตจากรุ่นเก่า (งานและไฟล์ผลลัพธ์ไม่หาย เพราะอยู่ในโฟลเดอร์ที่ผู้ใช้เลือกเอง ค่าที่ตั้งในโปรแกรมก็ยังอยู่):
+
+- **Windows:** ติดตั้งทับได้เลย ตัวติดตั้งเปลี่ยน engine ใน WSL เป็นรุ่นใหม่ให้เอง ถ้ายังมี **Augur GUI 0.4** ให้ uninstall ที่ Settings → Apps เพราะเป็นคนละรายการ
+- **macOS:** ลบโฟลเดอร์ `~/smartphylo` ก่อน แล้วเปิดไฟล์ `.pkg` ตัวใหม่
+- **Linux:** ลบโฟลเดอร์เดิมก่อน (`rm -rf ~/SmartPhylo`) แล้วรัน `bash SmartPhylo-*.sh` ใหม่ ถ้าไม่ลบ ตัวติดตั้งจะหยุดเพราะโฟลเดอร์มีอยู่แล้ว
+- **UShER บน Windows** ต้องใช้ WSL 2 ถ้า engine อยู่บน WSL 1 ให้ใช้ EPA-ng แทน หรือรัน `wsl --set-version SmartPhylo 2`
 
 ## การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
 
