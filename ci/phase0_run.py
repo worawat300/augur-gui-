@@ -31,6 +31,12 @@ from smartphylo_build.runner import run_step  # noqa: E402
 TOOLS = ["augur", "mafft", "iqtree3", "iqtree2", "iqtree", "FastTree", "fasttree", "raxml-ng", "epa-ng", "gappa",
          "usher", "faToVcf", "bash"]
 WSL = os.environ.get("AUGUR_GUI_ENGINE") == "wsl"
+MODES = [m for m in os.environ.get("SMARTPHYLO_MODES", "").split(",") if m]   # empty = all
+SKIP_DONE = os.environ.get("SMARTPHYLO_SKIP_DONE") == "1"
+
+
+def wanted(mode: str) -> bool:
+    return not MODES or mode in MODES
 
 
 def tool_versions() -> dict:
@@ -56,7 +62,11 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
         print(f"[{mode}] validate: FAIL " + "; ".join(errs), flush=True)
         return [{"mode": mode, "step": "validate", "ok": False, "seconds": 0, "tail": "; ".join(errs)}]
     failed = False
+    if not wanted(mode):
+        return []
     for st in build_steps(s):
+        if SKIP_DONE and st.outputs and all(os.path.exists(o) and os.path.getsize(o) for o in st.outputs):
+            continue
         if failed:
             results.append({"mode": mode, "step": st.key, "ok": None, "seconds": 0, "tail": "skipped"})
             continue
