@@ -11,7 +11,7 @@ import webbrowser
 from dataclasses import fields as dc_fields
 from typing import Dict, List, Optional, Tuple
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer, QUrl
+from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
@@ -27,10 +27,12 @@ from .engine import (
 )
 from .datacheck import check_inputs, read_metadata
 from .pipeline import (
-    COALESCENT_PRESETS, ROOT_MODES, ProjectSettings, Step, auspice_json_path, build_steps,
-    refine_node_data_path, refine_tree_path, shell_preview, validate_settings,
+    COALESCENT_PRESETS, ROOT_MODES, ProjectSettings, Step, build_steps, iqtree_report_path,
+    refine_node_data_path, refine_tree_path, shell_preview, validate_settings, view_paths,
 )
 from .refine_results import read_refine_summary
+from .runner import OPTIONAL_TOOLS, find_tool, make_dirs, resolve_args
+from .tasks import placement_summary, read_iqtree_report
 from . import __version__
 from .resources import bundled_smartphylo, icon_path, smartphylo_path
 from .smartphylo_bridge import as_text, open_in_smartphylo
@@ -69,6 +71,34 @@ class PathPicker(QWidget):
 
     def setText(self, t: str):
         self.edit.setText(t)
+
+
+class RadioChoice(QWidget):
+    """A set of radio buttons bound to one text value (e.g. workflow = augur / iqtree / existing)."""
+    changed = Signal(str)
+
+    def __init__(self, options, vertical: bool = True, parent=None):
+        super().__init__(parent)
+        self.group = QButtonGroup(self)
+        self.buttons: Dict[str, QRadioButton] = {}
+        lay = QVBoxLayout(self) if vertical else QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        for value, label in options:
+            b = QRadioButton(label)
+            self.buttons[value] = b
+            self.group.addButton(b)
+            lay.addWidget(b)
+            b.toggled.connect(lambda on, v=value: on and self.changed.emit(v))
+        if not vertical:
+            lay.addStretch()
+        next(iter(self.buttons.values())).setChecked(True)
+
+    def value(self) -> str:
+        return next((v for v, b in self.buttons.items() if b.isChecked()), "")
+
+    def setValue(self, v: str):
+        if v in self.buttons:
+            self.buttons[v].setChecked(True)
 
 
 FASTA_F = "FASTA (*.fasta *.fa *.fna *.fas *.fasta.gz *.fa.gz);;All files (*)"
@@ -307,10 +337,22 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------- tab 4
     def _tab_tree(self) -> QWidget:
-        w = QWidget()
-        v = QVBoxLayout(w)
+        from PySide6.QtWidgets import QScrollArea
+        inner = QWidget()
+        v = QVBoxLayout(inner)
 
-        g = QGroupBox("Alignment and tree")
+        g = QGroupBox("Workflow")
+        gl = QVBoxLayout(g)
+        self.fields["workflow"] = RadioChoice([
+            ("augur", "Nextstrain pipeline (Augur) — build a new tree from sequences, with time tree, traits and map"),
+            ("iqtree", "IQ-TREE only — maximum-likelihood tree with ModelFinder and support values"),
+            ("existing", "Existing tree — add new sequences to a tree you already have, or re-analyse it"),
+        ])
+        gl.addWidget(self.fields["workflow"])
+        v.addWidget(g)
+
+        # ---- Nextstrain pipeline: alignment and tree
+        g = self.grp_augur_tree = QGroupBox("Alignment and tree")
         f = QFormLayout(g)
         self.fill_gaps_cb = QCheckBox("Fill end gaps with N (--fill-gaps)")
         self._add(f, "fill_gaps", "", self.fill_gaps_cb)
@@ -318,7 +360,77 @@ class MainWindow(QMainWindow):
         self._add(f, "tree_substitution_model", "Substitution model (blank = default)", QLineEdit())
         v.addWidget(g)
 
-        g = QGroupBox("Refine — Time tree (TreeTime)")
+        # ---- existing tree
+        g = self.grp_existing = QGroupBox("Existing tree")
+        f = self.form_existing = QFormLayout(g)
+        self._add(f, "existing_mode", "What to do", RadioChoice([
+            ("add", "Add new sequences — keep the tree, place the new samples on it"),
+            ("reanalyse", "Re-analyse — time tree, traits and map on this tree, no rebuilding"),
+        ]))
+        tw = QWidget()
+        th = QHBoxLayout(tw)
+        th.setContentsMargins(0, 0, 0, 0)
+        self.fields["existing_tree"] = PathPicker("file", TREE_F)
+        btn = QPushButton("Use last run")
+        btn.setToolTip("Fill in the tree and alignment from the results in the output folder")
+        btn.clicked.connect(self.use_last_run)
+        th.addWidget(self.fields["existing_tree"], 1)
+        th.addWidget(btn)
+        f.addRow("Tree (Newick / .treefile)", tw)
+        self._add(f, "existing_alignment", "Its alignment (FASTA)", PathPicker("file", FASTA_F))
+        hint = QLabel("Tip names in the tree must match the alignment. Results are written to the output folder "
+                      "on tab 1 — choose a new folder to keep the earlier run unchanged.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: #666;")
+        f.addRow("", hint)
+        v.addWidget(g)
+
+        g = self.grp_add = QGroupBox("Add new sequences")
+        f = self.form_add = QFormLayout(g)
+        self._add(f, "new_sequences", "New sequences (FASTA)", PathPicker("file", FASTA_F))
+        self._add(f, "new_aligned", "", QCheckBox("Already aligned to the existing alignment (otherwise MAFFT "
+                                                   "--add aligns them, keeping the alignment length)"))
+        self._add(f, "placement", "Placement engine", RadioChoice([
+            ("iqtree", "IQ-TREE — full ML with UFBoot and SH-aLRT; up to a few thousand sequences"),
+            ("epa-ng", "EPA-ng — fast ML placement on the fixed tree, with a placement confidence (LWR) "
+                       "for each new sample; thousands to tens of thousands"),
+            ("usher", "UShER — very fast parsimony placement for closely related genomes (outbreaks, "
+                      "SARS-CoV-2-like); no bootstrap values"),
+        ]))
+        self._add(f, "add_keep", "How the tree may change", RadioChoice([
+            ("fixed", "Keep the existing tree fixed — only place the new samples (constraint tree, -g)"),
+            ("start", "Start from the existing tree — allow rearrangements where the new data disagree (-t)"),
+        ]))
+        self._add(f, "usher_reference", "UShER reference sequence", QLineEdit())
+        self.fields["usher_reference"].setPlaceholderText("a tip name in the tree; empty = the first tip")
+        self._add(f, "continue_dating", "", QCheckBox("Then continue with time tree, traits and map "
+                                                       "(needs metadata for all samples)"))
+        v.addWidget(g)
+
+        # ---- IQ-TREE settings (IQ-TREE only, IQ-TREE placement, Nextstrain pipeline with support)
+        g = self.grp_iq = QGroupBox("IQ-TREE")
+        f = self.form_iq = QFormLayout(g)
+        self._add(f, "iq_aligned", "", QCheckBox("Sequences are already aligned (otherwise MAFFT aligns them; "
+                                                  "with a GenBank reference on tab 1 they are aligned to it)"))
+        self._add(f, "iq_model", "Model", _combo(["MFP", "GTR+G", "GTR+F+R4", "HKY+G", "TIM2+F+I+G4"], editable=True))
+        self.fields["iq_model"].setToolTip("MFP = ModelFinder tests models and picks the best (BIC). "
+                                           "Or type any IQ-TREE model.")
+        sw = QWidget()
+        sh = QHBoxLayout(sw)
+        sh.setContentsMargins(0, 0, 0, 0)
+        self.fields["iq_ufboot"] = QCheckBox("UFBoot 1000")
+        self.fields["iq_alrt"] = QCheckBox("SH-aLRT 1000")
+        sh.addWidget(self.fields["iq_ufboot"])
+        sh.addWidget(self.fields["iq_alrt"])
+        sh.addStretch()
+        f.addRow("Support", sw)
+        self._add(f, "iq_outgroup", "Outgroup (optional)", QLineEdit())
+        self.fields["iq_outgroup"].setPlaceholderText("tip name(s), separated by spaces — used to root the tree")
+        self._add(f, "keep_support", "", QCheckBox("Keep support values on the final tree (matched by clade "
+                                                    "after the time tree; shown in SmartPhylo View)"))
+        v.addWidget(g)
+
+        g = self.grp_refine = QGroupBox("Refine — Time tree (TreeTime)")
         f = QFormLayout(g)
         self._add(f, "timetree", "", QCheckBox("Enable time tree (molecular-clock dating; needs sampling dates)"))
         self.date_hint = QLabel("")
@@ -348,14 +460,77 @@ class MainWindow(QMainWindow):
         self.fields["root"].currentTextChanged.connect(self._root_changed)
         v.addWidget(g)
 
-        g = QGroupBox("Ancestral reconstruction and translation")
+        g = self.grp_ancestral = QGroupBox("Ancestral reconstruction and translation")
         f = QFormLayout(g)
         self._add(f, "run_ancestral", "", QCheckBox("Reconstruct ancestral sequences and mutations"))
         self._add(f, "inference", "Inference", _combo(["joint", "marginal"]))
         self._add(f, "run_translate", "", QCheckBox("Translate to amino acids (needs GenBank reference with CDS)"))
         v.addWidget(g)
         v.addStretch()
-        return w
+
+        for k in ("workflow", "existing_mode", "placement"):
+            self.fields[k].changed.connect(self._update_workflow_ui)
+        self.fields["continue_dating"].toggled.connect(self._update_workflow_ui)
+        self.fields["tree_method"].currentTextChanged.connect(self._update_workflow_ui)
+        self.fields["keep_support"].toggled.connect(self._update_workflow_ui)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(inner)
+        return scroll
+
+    def _update_workflow_ui(self, *_):
+        """Show the settings that apply to the chosen workflow; dim tabs that aren't used."""
+        if "workflow" not in self.fields or not hasattr(self, "grp_refine"):
+            return
+        wf = self.fields["workflow"].value()
+        mode = self.fields["existing_mode"].value()
+        engine = self.fields["placement"].value()
+        add = wf == "existing" and mode == "add"
+        tail = wf == "augur" or (wf == "existing" and (mode == "reanalyse" or self.fields["continue_dating"].isChecked()))
+        augur_iq = wf == "augur" and self.fields["tree_method"].currentText() == "iqtree"
+        self.grp_augur_tree.setVisible(wf == "augur")
+        self.grp_existing.setVisible(wf == "existing")
+        self.grp_add.setVisible(add)
+        self.form_add.setRowVisible(self.fields["add_keep"], engine == "iqtree")
+        self.form_add.setRowVisible(self.fields["usher_reference"], engine == "usher")
+        show_iq = wf == "iqtree" or augur_iq or (add and engine == "iqtree") or (wf == "existing" and tail)
+        self.grp_iq.setVisible(show_iq)
+        fi = self.form_iq
+        fi.setRowVisible(self.fields["iq_aligned"], wf == "iqtree")
+        fi.setRowVisible(self.fields["iq_outgroup"], wf == "iqtree")
+        model_rows = wf == "iqtree" or (add and engine == "iqtree") or (augur_iq and self.fields["keep_support"].isChecked())
+        fi.setRowVisible(self.fields["iq_model"], model_rows)
+        fi.setRowVisible(self.fields["iq_ufboot"].parentWidget(), model_rows)
+        keep = augur_iq or (wf == "existing" and tail and not (add and engine == "usher"))
+        fi.setRowVisible(self.fields["keep_support"], keep)
+        self.fields["keep_support"].setText(
+            "Build the tree with IQ-TREE directly and keep its support values on the time tree" if wf == "augur" else
+            "Keep support values on the final tree (matched by clade; shown in SmartPhylo View)")
+        self.grp_refine.setVisible(tail)
+        self.grp_ancestral.setVisible(tail)
+        self.tabs.setTabEnabled(2, wf == "augur")
+        self.tabs.setTabEnabled(4, tail)
+        self._update_org_labels()
+
+    def use_last_run(self):
+        s = self.collect_settings()
+        r = os.path.join(s.output_dir, "results") if s.output_dir else ""
+        if not r or not os.path.isdir(r):
+            QMessageBox.information(self, APP_TITLE, "Choose the output folder of the earlier run on tab 1 first.")
+            return
+        import glob
+        trees = sorted(glob.glob(os.path.join(r, "iqtree", "*.treefile")), key=os.path.getmtime, reverse=True)
+        trees += [os.path.join(r, x) for x in ("placement/added.treefile", "tree.nwk", "tree_raw.nwk")]
+        tree = next((x for x in trees if os.path.isfile(x)), "")
+        alns = [os.path.join(r, x) for x in ("combined_aligned.fasta", "aligned.fasta")] + [s.sequences]
+        aln = next((x for x in alns if x and os.path.isfile(x)), "")
+        if not tree:
+            QMessageBox.information(self, APP_TITLE, f"No tree found in {r}.")
+            return
+        self.fields["existing_tree"].setText(tree)
+        self.fields["existing_alignment"].setText(aln)
+        self.statusBar().showMessage(f"Existing tree: {os.path.basename(tree)} · alignment: {os.path.basename(aln)}", 6000)
 
     # ---------------------------------------------------------- tab 5
     def _tab_export(self) -> QWidget:
@@ -418,9 +593,13 @@ class MainWindow(QMainWindow):
         self.res_json.setTextInteractionFlags(Qt.TextSelectableByMouse)
         for lab in (self.res_clock, self.res_root):
             lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.res_tree = QLabel("—")
+        self.res_tree.setWordWrap(True)
+        self.res_tree.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        rf.addRow("Tree", self.res_tree)
         rf.addRow("Clock rate", self.res_clock)
         rf.addRow("Root date", self.res_root)
-        rf.addRow("Auspice JSON", self.res_json)
+        rf.addRow("Result file", self.res_json)
         self.btn_smartphylo = QPushButton("Open in SmartPhylo View")
         self.btn_smartphylo.setToolTip("Opens the result in SmartPhylo View in your web browser (offline, nothing is uploaded)")
         self.btn_smartphylo.setEnabled(False)
@@ -449,6 +628,8 @@ class MainWindow(QMainWindow):
                 setattr(s, key, wdg.value())
             elif isinstance(wdg, QComboBox):
                 setattr(s, key, wdg.currentText().strip())
+            elif isinstance(wdg, RadioChoice):
+                setattr(s, key, wdg.value())
         s.organism = "virus" if self.rb_virus.isChecked() else "bacteria"
         if not s.name:
             s.name = "my_build"
@@ -470,6 +651,8 @@ class MainWindow(QMainWindow):
                     wdg.setCurrentIndex(i)
                 elif wdg.isEditable():
                     wdg.setEditText(str(val))
+            elif isinstance(wdg, RadioChoice):
+                wdg.setValue(str(val))
         self._loading_org = True
         (self.rb_virus if s.organism == "virus" else self.rb_bact).setChecked(True)
         self._loading_org = False
@@ -478,6 +661,7 @@ class MainWindow(QMainWindow):
         self._timetree_toggled()
         self._root_changed()
         self._metadata_changed(self.fields["metadata"].text())
+        self._update_workflow_ui()
 
     # ---------------------------------------------------------- time tree helpers
     def _timetree_toggled(self, *_):
@@ -539,7 +723,7 @@ class MainWindow(QMainWindow):
             return
         org = "virus" if self.rb_virus.isChecked() else "bacteria"
         d = ProjectSettings.defaults_for(org)
-        for key in ("timetree", "run_translate", "clock_filter_iqd", "fill_gaps"):
+        for key in ("timetree", "run_translate", "clock_filter_iqd", "fill_gaps", "iq_aligned"):
             wdg = self.fields[key]
             if isinstance(wdg, QCheckBox):
                 wdg.setChecked(getattr(d, key))
@@ -549,8 +733,16 @@ class MainWindow(QMainWindow):
 
     def _update_org_labels(self):
         virus = self.rb_virus.isChecked()
-        self.seq_label.setText("Raw genomes (FASTA) *" if virus else "SNP / core-genome alignment (FASTA) *")
-        self.ref_label.setText("Reference (GenBank) *" if virus else "Reference (GenBank, for translation)")
+        wf = self.fields["workflow"].value() if "workflow" in self.fields else "augur"
+        if wf == "existing":
+            self.seq_label.setText("Sequences (not used — see tab 4)")
+            self.ref_label.setText("Reference (GenBank, for translation)")
+        elif wf == "iqtree":
+            self.seq_label.setText("Sequences or alignment (FASTA) *")
+            self.ref_label.setText("Reference (GenBank, optional: align to it)")
+        else:
+            self.seq_label.setText("Raw genomes (FASTA) *" if virus else "SNP / core-genome alignment (FASTA) *")
+            self.ref_label.setText("Reference (GenBank) *" if virus else "Reference (GenBank, for translation)")
         self.fill_gaps_cb.setEnabled(virus)
         self.org_hint.setText(
             "Virus: give whole genomes; they are aligned to the reference with MAFFT."
@@ -632,8 +824,11 @@ class MainWindow(QMainWindow):
             extra += "\n⚠️ seqkit not found (newer Augur needs it to read FASTA in index/filter)"
         if not shutil.which("mafft", path=path):
             extra += "\n⚠️ mafft not found (needed for virus mode)"
-        if not (shutil.which("iqtree2", path=path) or shutil.which("iqtree", path=path)):
+        if not find_tool("iqtree", path):
             extra += "\n⚠️ iqtree not found"
+        opt = [t for t in OPTIONAL_TOOLS if not find_tool(t, path)]
+        if opt:
+            extra += "\nℹ️ not found (only needed to add sequences with EPA-ng / UShER): " + ", ".join(opt)
         QMessageBox.information(self, APP_TITLE, f"Found {ver}{extra}")
 
     def run_data_check(self):
@@ -679,10 +874,18 @@ class MainWindow(QMainWindow):
         errs = validate_settings(s)
         if self._use_wsl():
             unc = [v for v in (s.sequences, s.metadata, s.reference, s.output_dir, s.exclude_file,
-                               s.auspice_config, s.lat_longs, s.colors, s.clades_file) if v and is_unc(v)]
+                               s.auspice_config, s.lat_longs, s.colors, s.clades_file, s.existing_tree,
+                               s.existing_alignment, s.new_sequences) if v and is_unc(v)]
             if unc:
                 errs.append("Network paths (\\\\server\\…) can't be used by the WSL engine — copy the files "
                             "to a local drive or a mapped drive letter: " + ", ".join(unc))
+        if not errs and not self._use_wsl():
+            path = self._augur_env(s.augur_cmd).value("PATH")
+            need = sorted({st.args[0] for st in build_steps(s) if st.func is None and st.args[0] != s.augur_cmd})
+            missing = [n for n in need if not find_tool(n, path)]
+            if missing:
+                errs.append("Not installed in this environment: " + ", ".join(missing) +
+                            " (reinstall SmartPhylo, or install them with conda in Augur's environment)")
         if errs:
             QMessageBox.warning(self, APP_TITLE, "Can't run yet:\n• " + "\n• ".join(errs))
             return
@@ -708,23 +911,50 @@ class MainWindow(QMainWindow):
         if not self.queue:
             self._set_running(False)
             self._log("\n=== All steps finished ===", "#2e7d32")
-            self.statusBar().showMessage("Done — click 'View tree in Auspice' to see the result")
+            self._update_results()
+            self.statusBar().showMessage("Done — click 'Open in SmartPhylo View' to see the result")
             return
         idx, st = self.queue.pop(0)
         self.current_index, self.current = idx, st
         self.step_list.item(idx).setText("⏳ " + st.title)
         self.step_list.setCurrentRow(idx)
         self._log(f"\n=== {st.title} ===", "#1565c0")
-        args = wsl_wrap(st.args) if self._use_wsl() else st.args
-        self._log(("[WSL] $ " if self._use_wsl() else "$ ") + as_text(st.args), "#555555")
+        make_dirs(st)
+        if st.func is not None:          # done by SmartPhylo Build itself (fast)
+            try:
+                msg = st.func() or ""
+            except Exception as e:  # noqa: BLE001
+                self._log(f"{type(e).__name__}: {e}", "#c62828")
+                self._step_finished(1, QProcess.NormalExit)
+                return
+            if msg:
+                self._log(msg, "#2e7d32")
+            QTimer.singleShot(0, lambda: self._step_finished(0, QProcess.NormalExit))
+            return
+        if self._use_wsl():
+            args = wsl_wrap(st.args)
+        else:
+            args = resolve_args(st.args, self._env.value("PATH"))
+        self._log(("[WSL] $ " if self._use_wsl() else "$ ") + as_text(st.args) +
+                  (f" > {st.stdout}" if st.stdout else ""), "#555555")
         self.proc = QProcess(self)
         self.proc.setProcessEnvironment(self._env)
-        self.proc.setProcessChannelMode(QProcess.MergedChannels)
-        self.proc.readyReadStandardOutput.connect(self._read_output)
+        if st.stdout:                    # e.g. MAFFT writes the alignment to stdout
+            self.proc.setStandardOutputFile(st.stdout)
+            self.proc.readyReadStandardError.connect(self._read_stderr)
+        else:
+            self.proc.setProcessChannelMode(QProcess.MergedChannels)
+            self.proc.readyReadStandardOutput.connect(self._read_output)
         self.proc.finished.connect(self._step_finished)
         self.proc.errorOccurred.connect(self._proc_error)
         self.proc.start(args[0], args[1:])
         self.statusBar().showMessage(f"Running: {st.title}")
+
+    def _read_stderr(self):
+        data = _decode(bytes(self.proc.readAllStandardError()))
+        self.log.moveCursor(QTextCursor.End)
+        self.log.insertPlainText(data)
+        self.log.ensureCursorVisible()
 
     def _read_output(self):
         data = _decode(bytes(self.proc.readAllStandardOutput()))
@@ -734,10 +964,14 @@ class MainWindow(QMainWindow):
 
     def _step_finished(self, code: int, status):
         st = self.current
+        missing = [o for o in st.outputs if not os.path.exists(o)]
+        if code == 0 and status == QProcess.NormalExit and missing:
+            self._log("Expected output was not written: " + ", ".join(missing), "#c62828")
+            code = 1
         if code == 0 and status == QProcess.NormalExit:
             self.step_list.item(self.current_index).setText("✅ " + st.title)
-            if st.key in ("refine", "export"):
-                self._update_results(log=st.key == "refine")
+            if st.key in ("refine", "export", "iqtree", "place", "mark"):
+                self._update_results(log=st.key in ("refine", "iqtree", "mark"))
             self._next_step()
         else:
             self.step_list.item(self.current_index).setText("❌ " + st.title)
@@ -853,9 +1087,10 @@ class MainWindow(QMainWindow):
         q.waitForFinished(60000)
         found = dict(line.split("\t", 1) for line in _decode(bytes(q.readAllStandardOutput())).splitlines()
                      if "\t" in line)
-        missing = [t for t in ("seqkit", "mafft", "FastTree") if not found.get(t)]
-        if not (found.get("iqtree2") or found.get("iqtree")):
-            missing.append("iqtree")
+        missing = [t for t in ("seqkit", "mafft", "FastTree", "epa-ng", "gappa", "usher", "faToVcf")
+                   if not found.get(t)]
+        if not found.get("iqtree"):
+            missing.append("iqtree (reinstall the engine: Settings → Set up Augur engine)")
         extra = ("\n⚠️ missing in the engine: " + ", ".join(missing)) if missing else "\nAll tools found."
         QMessageBox.information(self, APP_TITLE, f"Found {ver} (WSL engine '{DISTRO}'){extra}")
 
@@ -921,12 +1156,25 @@ class MainWindow(QMainWindow):
         s = self.collect_settings()
         if not s.output_dir:
             return
-        js = auspice_json_path(s)
+        js, _ = view_paths(s)
         has_json = os.path.isfile(js)
         self.btn_smartphylo.setEnabled(has_json)
         self.res_json.setText(js if has_json else "—")
+        info = []
+        rep = read_iqtree_report(iqtree_report_path(s)) if iqtree_report_path(s) else {}
+        if rep.get("model"):
+            info.append(f"IQ-TREE model {rep['model']}")
+        if rep.get("logl") is not None:
+            info.append(f"log-likelihood {rep['logl']:.2f}")
+        if s.workflow == "existing" and s.existing_mode == "add":
+            ps = placement_summary(os.path.join(s.output_dir, "results", "new_samples.json"))
+            if ps:
+                info.append(ps)
+        self.res_tree.setText(" · ".join(info) or "—")
+        if log and info:
+            self._log("Tree: " + self.res_tree.text(), "#2e7d32")
         node = refine_node_data_path(s)
-        if not os.path.isfile(node):
+        if not s.uses_augur_tail() or not os.path.isfile(node):
             self.res_clock.setText("—")
             self.res_root.setText("—")
             return
@@ -952,14 +1200,12 @@ class MainWindow(QMainWindow):
 
     def open_run_in_smartphylo(self):
         s = self.collect_settings()
-        js = auspice_json_path(s)
-        if not os.path.isfile(js):
-            QMessageBox.information(self, APP_TITLE, "No Auspice JSON yet — run through the export step first.")
+        tree, meta = view_paths(s)
+        if not os.path.isfile(tree):
+            QMessageBox.information(self, APP_TITLE, "No result yet — run all steps first.")
             self._update_results()
             return
-        meta = s.metadata if s.metadata.lower().endswith((".tsv", ".csv", ".txt")) and os.path.isfile(s.metadata) \
-            else None
-        self._open_in_smartphylo(js, s.output_dir, meta)
+        self._open_in_smartphylo(tree, s.output_dir, meta)
 
     def open_tree_in_smartphylo(self):
         start = self.collect_settings().output_dir or os.path.expanduser("~")
@@ -1026,7 +1272,7 @@ class MainWindow(QMainWindow):
                           "Developer: <b>Dr. Worawat Dangsagul, Ph.D.</b><br>"
                           "E-mail: <a href='mailto:worawat.d@dmsc.mail.go.th'>worawat.d@dmsc.mail.go.th</a><br><br>"
                           "Powered by <a href='https://docs.nextstrain.org/projects/augur/'>Nextstrain Augur</a>, "
-                          "TreeTime, MAFFT, IQ-TREE, FastTree and SeqKit. SmartPhylo is not affiliated with "
+                          "TreeTime, MAFFT, IQ-TREE, FastTree, SeqKit, EPA-ng, gappa and UShER. SmartPhylo is not affiliated with "
                           "or endorsed by Nextstrain.")
 
     # ---------------------------------------------------------- misc

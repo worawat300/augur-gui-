@@ -103,9 +103,9 @@ def read_iqtree_report(path: str) -> Dict[str, object]:
     return res
 
 
-def epa_model_file(iqtree_report: str, out: str) -> str:
-    """Write the GTR+G model estimated by IQ-TREE in the RAxML-ng form EPA-ng reads
-    (e.g. GTR{1/2/1/1/2/1}+FU{0.25/0.25/0.25/0.25}+G4m{0.5})."""
+def epa_model_file(iqtree_report: str, out: str, alignment: str = "") -> str:
+    """Write the GTR+G model estimated by IQ-TREE as a RAxML-ng .bestModel line, which EPA-ng reads
+    (e.g. GTR{1/2/1/1/2/1}+FU{0.25/0.25/0.25/0.25}+G4m{0.5}, noname = 1-10769)."""
     r = read_iqtree_report(iqtree_report)
     rates, freqs, alpha = r.get("rates"), r.get("freqs"), r.get("alpha")
     order = ["AC", "AG", "AT", "CG", "CT", "GT"]
@@ -118,9 +118,13 @@ def epa_model_file(iqtree_report: str, out: str) -> str:
         note = "estimated by IQ-TREE"
     else:
         model, note = "GTR+G", "IQ-TREE parameters not found; EPA-ng will use GTR+G"
+    length = 0
+    if alignment and os.path.isfile(alignment):
+        length = len(next(read_fasta(alignment), ("", ""))[1])
+    line = model + (f", noname = 1-{length}" if length else "")
     with open(out, "w", encoding="utf-8") as fh:
-        fh.write(model + "\n")
-    return f"EPA-ng model ({note}): {model}"
+        fh.write(line + "\n")
+    return f"EPA-ng model ({note}): {line}"
 
 
 # ------------------------------------------------------------------ UShER

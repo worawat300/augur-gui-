@@ -202,6 +202,94 @@ def main():
 
     step("SmartPhylo errors and File → Open tree", smartphylo_errors)
 
+    # ---- workflows (tab 4)
+    def workflow_ui():
+        wf = f["workflow"]
+        wf.setValue("iqtree")
+        assert not w.grp_iq.isHidden() and w.grp_augur_tree.isHidden() and w.grp_refine.isHidden()
+        assert not w.tabs.isTabEnabled(2) and not w.tabs.isTabEnabled(4)
+        assert w.form_iq.isRowVisible(f["iq_outgroup"])
+        wf.setValue("existing")
+        f["existing_mode"].setValue("add")
+        f["placement"].setValue("usher")
+        assert not w.grp_add.isHidden() and w.form_add.isRowVisible(f["usher_reference"])
+        assert not w.form_add.isRowVisible(f["add_keep"]) and w.grp_refine.isHidden()
+        f["continue_dating"].setChecked(True)
+        assert not w.grp_refine.isHidden() and w.tabs.isTabEnabled(4)
+        f["existing_mode"].setValue("reanalyse")
+        assert w.grp_add.isHidden() and not w.grp_refine.isHidden()
+        s = w.collect_settings()
+        assert s.workflow == "existing" and s.existing_mode == "reanalyse" and s.placement == "usher"
+        w.load_settings(s)
+        assert f["placement"].value() == "usher"
+        f["continue_dating"].setChecked(False)
+        f["placement"].setValue("iqtree")
+        wf.setValue("augur")
+        assert not w.grp_augur_tree.isHidden() and w.tabs.isTabEnabled(2)
+
+    step("workflow selector shows the right settings", workflow_ui)
+
+    def run_gui(timeout=900):
+        from PySide6.QtCore import QElapsedTimer
+        t0 = QElapsedTimer()
+        t0.start()
+        w.start_run(0)
+        while w.btn_stop.isEnabled() and t0.elapsed() < timeout * 1000:
+            app.processEvents()
+        items = [w.step_list.item(i).text() for i in range(w.step_list.count())]
+        log = w.log.toPlainText()
+        assert items and all(x.startswith("✅") for x in items), (items, MESSAGES[-2:], log[-3000:])
+        return items
+
+    if os.name != "nt":
+        from smartphylo_build import tasks
+        wf_out = os.path.join(out, "gui_wf")
+        os.makedirs(wf_out, exist_ok=True)
+        recs = list(tasks.read_fasta(os.path.join(zika, "data", "sequences.fasta")))
+        first = os.path.join(wf_out, "first.fasta")
+        tasks.write_fasta(first, recs[:24])
+        newer = os.path.join(wf_out, "newer.fasta")
+        tasks.write_fasta(newer, recs[24:28])
+
+        def gui_iqtree():
+            w.new_project()
+            f["output_dir"].setText(os.path.join(wf_out, "iq"))
+            f["name"].setText("first")
+            f["sequences"].setText(first)
+            f["metadata"].setText("")
+            f["reference"].setText("")
+            f["workflow"].setValue("iqtree")
+            f["iq_model"].setEditText("GTR+G")
+            items = run_gui()
+            assert len(items) == 2, items
+            assert "IQ-TREE model GTR+G" in w.res_tree.text(), w.res_tree.text()
+            assert w.btn_smartphylo.isEnabled()
+
+        step("GUI run: IQ-TREE only (MAFFT → IQ-TREE)", gui_iqtree)
+
+        def gui_add():
+            iq = os.path.join(wf_out, "iq")
+            f["output_dir"].setText(iq)
+            f["workflow"].setValue("existing")
+            w.use_last_run()
+            assert f["existing_tree"].text().endswith("first.treefile"), f["existing_tree"].text()
+            assert f["existing_alignment"].text().endswith("aligned.fasta")
+            f["output_dir"].setText(os.path.join(wf_out, "add"))
+            f["name"].setText("added")
+            f["existing_mode"].setValue("add")
+            f["new_sequences"].setText(newer)
+            f["placement"].setValue("epa-ng")
+            run_gui()
+            assert "4 new sample(s)" in w.res_tree.text() and "LWR" in w.res_tree.text(), w.res_tree.text()
+            opened.clear()
+            webbrowser.open = lambda url, *a, **k: opened.append(url) or True
+            w.open_run_in_smartphylo()
+            page = os.path.join(wf_out, "add", "SmartPhylo_added_view.html")
+            assert os.path.isfile(page) and 'new_sample=' in open(page, encoding="utf-8").read()
+            f["workflow"].setValue("augur")
+
+        step("GUI run: add sequences with EPA-ng", gui_add)
+
     def about_box():
         n = len(MESSAGES)
         orig = QMessageBox.about

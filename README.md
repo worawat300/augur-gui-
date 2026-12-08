@@ -29,6 +29,22 @@ SmartPhylo Build ใช้ [Nextstrain Augur](https://docs.nextstrain.org/projec
 - ทุกครั้งที่รัน จะเก็บ `run_settings.spbuild.json` และ `run_commands.sh` ไว้ในโฟลเดอร์ผลลัพธ์เพื่อตรวจย้อนหลัง
 - เปิดดูต้นไม้ใน Auspice (ถ้าติดตั้ง auspice ในเครื่อง) หรือเปิด auspice.us ให้ลากไฟล์ไปวาง
 
+## เวิร์กโฟลว์ (แท็บ 4)
+
+| เวิร์กโฟลว์ | ใช้เมื่อ | ขั้นตอน |
+|---|---|---|
+| **Nextstrain pipeline (Augur)** | สร้างต้นไม้ใหม่พร้อม time tree, traits และแผนที่ | filter → align → tree → refine → … → export |
+| **IQ-TREE only** | ต้องการ ML tree พร้อม ModelFinder, UFBoot และ SH-aLRT โดยไม่ใช้ Augur | (MAFFT) → IQ-TREE |
+| **Existing tree → Add new sequences** | เพิ่มตัวอย่างใหม่ลงในต้นไม้เดิม | MAFFT `--add --keeplength` → วางด้วย IQ-TREE (`-g` คงต้นไม้เดิม หรือ `-t` เริ่มจากต้นไม้เดิม), EPA-ng + gappa หรือ UShER → (ต่อด้วย time tree ได้) |
+| **Existing tree → Re-analyse** | ทำ time tree, traits และแผนที่บนต้นไม้เดิมโดยไม่สร้างใหม่ | refine → … → export |
+
+- **ค่า support:** ติ๊ก *Keep support values* แล้วค่า SH-aLRT/UFBoot ของ IQ-TREE จะถูกจับคู่กับกิ่งของ time tree
+  (ดูจากชุดตัวอย่างใต้กิ่ง) และแสดงใน SmartPhylo View (Node labels → Support) พร้อมเกณฑ์ขั้นต่ำ
+- **ตัวอย่างใหม่** จะถูกระบายสีให้อัตโนมัติใน SmartPhylo View (`new_sample`); EPA-ng ให้ค่า `placement_lwr`
+  (ความมั่นใจของตำแหน่งที่วาง) กับตัวอย่างใหม่แต่ละตัว
+- **เลือกเครื่องมือวาง:** IQ-TREE เหมาะกับไม่เกินไม่กี่พันลำดับ; EPA-ng หลักพันถึงหลักหมื่น (ต้นไม้ไม่ถูกแก้);
+  UShER เร็วที่สุดแต่เหมาะกับเชื้อที่ใกล้ชิดกันมาก (เช่น การระบาดชุดเดียวกัน) และไม่มีค่า bootstrap
+
 ## โหมดไวรัส vs แบคทีเรีย
 
 | | ไวรัส | แบคทีเรีย |
@@ -152,7 +168,10 @@ TH-002	2024-05-XX	Thailand	human
 
 ```
 smartphylo_build/
-  pipeline.py   สร้างคำสั่ง augur จากค่าที่ตั้ง (ไม่มี GUI, ทดสอบแยกได้)
+  pipeline.py   สร้างคำสั่งของแต่ละเวิร์กโฟลว์จากค่าที่ตั้ง (ไม่มี GUI, ทดสอบแยกได้)
+  newick.py     อ่าน/เขียน Newick, ย้ายค่า support ไปยัง time tree, ทำเครื่องหมายตัวอย่างใหม่
+  tasks.py      ขั้นตอนย่อยที่โปรแกรมทำเอง (รวม alignment, โมเดล EPA-ng, ผล UShER, รายงาน IQ-TREE)
+  runner.py     รันขั้นตอนโดยไม่ใช้ GUI (ใช้ในการทดสอบ) และหาโปรแกรมเช่น iqtree2/iqtree3
   datacheck.py  ตรวจ FASTA กับ metadata
   metabuild.py  ตรรกะของตัวช่วยสร้าง metadata (แปลงวันที่, รวมตาราง, เปลี่ยนชื่อ FASTA)
   geo.py        จับคู่ชื่อสถานที่และสร้าง lat_longs.tsv
@@ -164,7 +183,7 @@ smartphylo_build/
   assets/       SmartPhylo.html
   data/         พิกัดจังหวัดไทย ประเทศ และสถานที่ทั่วโลก
   app.py        หน้าต่างหลัก PySide6
-tests/          ทดสอบด้วย  python tests/test_pipeline.py, test_metabuild.py, test_geo.py, test_timetree.py, test_engine.py
+tests/          ทดสอบด้วย  python tests/test_pipeline.py, test_metabuild.py, test_geo.py, test_timetree.py, test_engine.py, test_workflows.py
 ```
 
 ## สัญญาอนุญาต

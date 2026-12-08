@@ -53,6 +53,7 @@ def run_steps(mode: str, s: ProjectSettings) -> list:
     results = []
     errs = validate_settings(s)
     if errs:
+        print(f"[{mode}] validate: FAIL " + "; ".join(errs), flush=True)
         return [{"mode": mode, "step": "validate", "ok": False, "seconds": 0, "tail": "; ".join(errs)}]
     failed = False
     for st in build_steps(s):

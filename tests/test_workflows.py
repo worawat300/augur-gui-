@@ -94,8 +94,8 @@ def test_iqtree_report_and_epa_model():
     r = tasks.read_iqtree_report(rep)
     assert r["model"] == "GTR+F+G4" and r["logl"] == -12345.6789 and r["alpha"] == 0.4321
     out = os.path.join(TMP, "epa_model.txt")
-    tasks.epa_model_file(rep, out)
-    assert open(out).read().strip() == "GTR{1.2/4.5/0.8/1.1/6/1}+FU{0.27/0.23/0.26/0.24}+G4m{0.4321}"
+    tasks.epa_model_file(rep, out, w("al.fasta", ">a\nACGTA\n>b\nACGTT\n"))
+    assert open(out).read().strip() == "GTR{1.2/4.5/0.8/1.1/6/1}+FU{0.27/0.23/0.26/0.24}+G4m{0.4321}, noname = 1-5"
     tasks.epa_model_file(os.path.join(TMP, "none.iqtree"), out)
     assert open(out).read().strip() == "GTR+G"
 

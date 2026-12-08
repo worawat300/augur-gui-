@@ -555,7 +555,7 @@ def _steps_existing(s: ProjectSettings) -> List[Step]:
                           ["iqtree", "-s", ref_aln, "-te", tree_plain, "-m", "GTR+G", "-T", str(max(1, s.threads)),
                            "--prefix", pl("model"), "-redo"], [pl("model.iqtree")]))
         steps.append(Step("epa-model", "Prepare the EPA-ng model", ["(internal)", "epa-model"], [pl("epa_model.txt")],
-                          func=lambda: tasks.epa_model_file(pl("model.iqtree"), pl("epa_model.txt"))))
+                          func=lambda: tasks.epa_model_file(pl("model.iqtree"), pl("epa_model.txt"), ref_aln)))
         jplace = pl("epa_result.jplace")
         steps.append(Step("place", "Place new samples (EPA-ng)",
                           ["epa-ng", "--tree", tree_plain, "--ref-msa", ref_aln, "--query", query,
