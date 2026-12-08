@@ -22,4 +22,5 @@ jobs:
       - name: MAFFT through WSL, several ways
         run: |
           git clone --depth 1 https://github.com/nextstrain/zika-tutorial ../zika
-          python ci/wsl_debug.py ../zika/data/sequences.fasta
+          $env:AUGUR_GUI_ENGINE = "wsl"; $env:SMARTPHYLO_STEP_TIMEOUT = "180"
+          python ci/phase0_run.py ../zika out dbg
