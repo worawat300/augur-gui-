@@ -1,5 +1,7 @@
 # SmartPhylo
 
+**ภาษาไทย** · [English](README.en.md)
+
 ชุดโปรแกรมวิเคราะห์และแสดงผลต้นไม้วิวัฒนาการ สำหรับไวรัสและแบคทีเรีย
 
 | | หน้าที่ |
@@ -29,12 +31,12 @@ SmartPhylo Build ใช้ [Nextstrain Augur](https://docs.nextstrain.org/projec
 - ทุกครั้งที่รัน จะเก็บ `run_settings.spbuild.json` และ `run_commands.sh` ไว้ในโฟลเดอร์ผลลัพธ์เพื่อตรวจย้อนหลัง
 - เปิดดูต้นไม้ใน Auspice (ถ้าติดตั้ง auspice ในเครื่อง) หรือเปิด auspice.us ให้ลากไฟล์ไปวาง
 
-## เวิร์กโฟลว์ (แท็บ 4)
+## เวิร์กโฟลว์ (เลือกที่แท็บ 1, ตั้งค่าที่แท็บ 4)
 
 | เวิร์กโฟลว์ | ใช้เมื่อ | ขั้นตอน |
 |---|---|---|
 | **Nextstrain pipeline (Augur)** | สร้างต้นไม้ใหม่พร้อม time tree, traits และแผนที่ | filter → align → tree → refine → … → export |
-| **IQ-TREE only** | ต้องการ ML tree พร้อม ModelFinder, UFBoot และ SH-aLRT โดยไม่ใช้ Augur | (MAFFT) → IQ-TREE |
+| **IQ-TREE only** | ต้องการ ML tree พร้อม ModelFinder (Auto), UFBoot และ SH-aLRT (กำหนดจำนวนรอบได้ ค่าเริ่มต้น 1,000) โดยไม่ใช้ Augur | (MAFFT) → IQ-TREE |
 | **Existing tree → Add new sequences** | เพิ่มตัวอย่างใหม่ลงในต้นไม้เดิม | MAFFT `--add --keeplength` → วางด้วย IQ-TREE (`-g` คงต้นไม้เดิม หรือ `-t` เริ่มจากต้นไม้เดิม), EPA-ng + gappa หรือ UShER → (ต่อด้วย time tree ได้) |
 | **Existing tree → Re-analyse** | ทำ time tree, traits และแผนที่บนต้นไม้เดิมโดยไม่สร้างใหม่ | refine → … → export |
 
@@ -112,7 +114,7 @@ python -m smartphylo_build      # หรือ ./run.sh
 
 ## วิธีใช้
 
-1. **Project and files** เลือกชนิดเชื้อ, โฟลเดอร์ผลลัพธ์, ไฟล์นำเข้า → กด **Check** เพื่อดูว่าเจอ augur, mafft, iqtree
+1. **Project and files** เลือก workflow, ชนิดเชื้อ, โฟลเดอร์ผลลัพธ์, ไฟล์นำเข้า → กด **Check** เพื่อดูว่าเจอ augur, mafft, iqtree
    → กด **Check FASTA against metadata** เพื่อเช็คข้อมูล
 2. **Metadata builder** ถ้ายังไม่มีไฟล์ metadata สร้างได้ที่นี่ (หรือกด **Build one…** ข้างช่อง metadata)
 3. **Filter / Tree and clock / Traits and export** ปรับค่าตามต้องการ (ค่าเริ่มต้นใช้ได้กับงานทั่วไป)
