@@ -70,10 +70,10 @@ EPA-ng, gappa, UShER) ไม่ต้องใช้ conda ไม่ต้อง
 
 | เครื่อง | ไฟล์ | วิธีติดตั้ง |
 |---|---|---|
-| **Windows 10 / 11** | [⬇️ SmartPhylo-0.6.1-Windows-x64-Setup.exe](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Windows-x64-Setup.exe) (393 MB) | ดับเบิลคลิก → Next จนจบ ต้องเปิด WSL ไว้ก่อน (ดูด้านล่าง) |
+| **Windows 10 / 11** | [⬇️ SmartPhylo-0.6.1-Windows-x64-Setup.exe](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Windows-x64-Setup.exe) (392 MB) | ดับเบิลคลิก → Next จนจบ ต้องเปิด WSL ไว้ก่อน (ดูด้านล่าง) |
 | **macOS ชิป Apple (M1–M4)** | [⬇️ SmartPhylo-0.6.1-MacOSX-arm64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-arm64.pkg) (397 MB) | ดับเบิลคลิก แล้วเลือก *Install for me only* |
-| **macOS ชิป Intel** | [⬇️ SmartPhylo-0.6.1-MacOSX-x86_64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-x86_64.pkg) (424 MB) | ดับเบิลคลิก แล้วเลือก *Install for me only* |
-| **Linux** | [⬇️ SmartPhylo-0.6.1-Linux-x86_64.sh](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Linux-x86_64.sh) (530 MB) | `bash SmartPhylo-0.6.1-Linux-x86_64.sh` |
+| **macOS ชิป Intel** | [⬇️ SmartPhylo-0.6.1-MacOSX-x86_64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-x86_64.pkg) (423 MB) | ดับเบิลคลิก แล้วเลือก *Install for me only* |
+| **Linux** | [⬇️ SmartPhylo-0.6.1-Linux-x86_64.sh](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Linux-x86_64.sh) (529 MB) | `bash SmartPhylo-0.6.1-Linux-x86_64.sh` |
 
 กดชื่อไฟล์เพื่อดาวน์โหลด รุ่นเก่าและรายละเอียดของแต่ละรุ่นดูได้ที่[รายการ release ทั้งหมด](https://github.com/worawat300/smartphylo/releases)
 
