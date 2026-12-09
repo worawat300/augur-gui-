@@ -138,6 +138,15 @@ def test_iqtree_workflow():
     s.iq_aligned, s.iq_ufboot, s.iq_model = True, False, "GTR+G"
     st = build_steps(s)
     assert [x.key for x in st] == ["iqtree"] and "-B" not in st[0].args and "GTR+G" in st[0].args
+    s.iq_ufboot, s.iq_alrt, s.iq_alrt_reps, s.iq_model = True, True, 500, "Auto (ModelFinder)"
+    a = build_steps(s)[0].args
+    assert a[a.index("-m") + 1] == "MFP" and a[a.index("-B") + 1] == "1000" and a[a.index("-alrt") + 1] == "500"
+    s.iq_ufboot_reps = 5000
+    a = build_steps(s)[0].args
+    assert a[a.index("-B") + 1] == "5000"
+    s.iq_ufboot_reps = 200
+    assert any("at least 1000" in e for e in validate_settings(s))
+    s.iq_ufboot_reps = 1000
     assert view_paths(s)[0].endswith("t.treefile") and iqtree_report_path(s).endswith("t.iqtree")
     s.iq_outgroup = "nope"
     assert any("Outgroup not found" in e for e in validate_settings(s))

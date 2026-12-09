@@ -18,8 +18,15 @@ COALESCENT_PRESETS = ["opt", "skyline"]
 WORKFLOWS = ["augur", "iqtree", "existing"]
 EXISTING_MODES = ["add", "reanalyse"]
 PLACEMENT_ENGINES = ["iqtree", "epa-ng", "usher"]
-UFBOOT_REPS = 1000
+UFBOOT_REPS = 1000          # ค่าเริ่มต้น; IQ-TREE ต้องการ UFBoot อย่างน้อย 1000
 ALRT_REPS = 1000
+MODEL_AUTO = "Auto (ModelFinder)"
+
+
+def iqtree_model(text: str) -> str:
+    """Model text from the GUI → IQ-TREE -m value: 'Auto (ModelFinder)', 'auto', 'MFP' or empty → MFP."""
+    t = (text or "").strip()
+    return "MFP" if not t or t.lower().startswith(("auto", "mfp")) else t
 
 @dataclass
 class Step:
@@ -70,9 +77,11 @@ class ProjectSettings:
 
     # ---- IQ-TREE (โหมด IQ-TREE only, การวางตัวอย่างด้วย IQ-TREE และ support values) ----
     iq_aligned: bool = False             # ลำดับที่ใส่มาจัดเรียงแล้ว (ไม่ต้องใช้ MAFFT)
-    iq_model: str = "MFP"                # MFP = ModelFinder เลือกให้
-    iq_ufboot: bool = True               # UFBoot 1000
-    iq_alrt: bool = True                 # SH-aLRT 1000
+    iq_model: str = MODEL_AUTO           # Auto = ModelFinder เลือกให้ (-m MFP)
+    iq_ufboot: bool = True               # UFBoot
+    iq_ufboot_reps: int = UFBOOT_REPS
+    iq_alrt: bool = True                 # SH-aLRT
+    iq_alrt_reps: int = ALRT_REPS
     iq_outgroup: str = ""
     keep_support: bool = False           # Nextstrain pipeline: สร้าง tree ด้วย IQ-TREE โดยตรงและเก็บ support ไว้
 
@@ -195,14 +204,25 @@ def _validate_tail(s: ProjectSettings, ids: Optional[List[str]]) -> List[str]:
     return errs
 
 
+def _validate_support(s: ProjectSettings) -> List[str]:
+    errs = []
+    if s.iq_ufboot and int(s.iq_ufboot_reps or 0) < UFBOOT_REPS:
+        errs.append(f"UFBoot needs at least {UFBOOT_REPS} replicates (an IQ-TREE requirement)")
+    if s.iq_alrt and int(s.iq_alrt_reps or 0) < 1:
+        errs.append("SH-aLRT needs at least 1 replicate")
+    return errs
+
+
 def _validate_augur(s: ProjectSettings) -> List[str]:
     errs = []
     if not _isfile(s.sequences):
         errs.append("Sequence file (FASTA) not found")
     if s.organism == "virus" and not _isfile(s.reference):
         errs.append("Virus mode needs a reference GenBank file for alignment")
-    if s.keep_support and s.tree_method == "iqtree" and not (s.iq_ufboot or s.iq_alrt):
-        errs.append("'Keep support values' needs UFBoot or SH-aLRT ticked")
+    if s.keep_support and s.tree_method == "iqtree":
+        if not (s.iq_ufboot or s.iq_alrt):
+            errs.append("'Keep support values' needs UFBoot or SH-aLRT ticked")
+        errs += _validate_support(s)
     errs += _validate_tail(s, read_fasta_ids(s.sequences) if _isfile(s.sequences) else None)
     return errs
 
@@ -222,8 +242,7 @@ def _validate_iqtree(s: ProjectSettings) -> List[str]:
     missing = [t for t in out if t not in set(ids)]
     if missing:
         errs.append("Outgroup not found in the sequences: " + ", ".join(missing))
-    if not s.iq_model.strip():
-        errs.append("Enter a model, or MFP to let ModelFinder choose")
+    errs += _validate_support(s)
     if s.metadata and not os.path.isfile(s.metadata):
         errs.append(f"Metadata file not found: {s.metadata}")
     return errs
@@ -264,8 +283,8 @@ def _validate_existing(s: ProjectSettings) -> List[str]:
             errs.append(f"Unknown placement engine: {s.placement}")
         if s.placement == "usher" and s.usher_reference and tips and s.usher_reference not in set(tips):
             errs.append(f"UShER reference '{s.usher_reference}' is not a tip of the existing tree")
-        if s.placement == "iqtree" and not s.iq_model.strip():
-            errs.append("Enter a model, or MFP to let ModelFinder choose")
+        if s.placement == "iqtree":
+            errs += _validate_support(s)
     if s.uses_augur_tail():
         errs += _validate_tail(s, ids or None)
     return errs
@@ -340,11 +359,11 @@ def _threads(s: ProjectSettings) -> str:
 
 def _iqtree_args(s: ProjectSettings, alignment: str, prefix: str, model: str = "",
                  support: bool = True) -> List[str]:
-    args = ["iqtree", "-s", alignment, "-m", model or s.iq_model.strip() or "MFP"]
+    args = ["iqtree", "-s", alignment, "-m", iqtree_model(model or s.iq_model)]
     if support and s.iq_ufboot:
-        args += ["-B", str(UFBOOT_REPS)]
+        args += ["-B", str(max(UFBOOT_REPS, int(s.iq_ufboot_reps or UFBOOT_REPS)))]
     if support and s.iq_alrt:
-        args += ["-alrt", str(ALRT_REPS)]
+        args += ["-alrt", str(max(1, int(s.iq_alrt_reps or ALRT_REPS)))]
     return args + ["-T", _threads(s), "--prefix", prefix, "-redo"]
 
 

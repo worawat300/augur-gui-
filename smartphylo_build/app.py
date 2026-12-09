@@ -27,7 +27,7 @@ from .engine import (
 )
 from .datacheck import check_inputs, read_metadata
 from .pipeline import (
-    COALESCENT_PRESETS, ROOT_MODES, ProjectSettings, Step, build_steps, iqtree_report_path,
+    ALRT_REPS, COALESCENT_PRESETS, MODEL_AUTO, ROOT_MODES, UFBOOT_REPS, ProjectSettings, Step, build_steps, iqtree_report_path,
     refine_node_data_path, refine_tree_path, shell_preview, validate_settings, view_paths,
 )
 from .refine_results import read_refine_summary
@@ -233,6 +233,22 @@ class MainWindow(QMainWindow):
         w = QWidget()
         v = QVBoxLayout(w)
 
+        g = QGroupBox("Workflow")
+        gl = QVBoxLayout(g)
+        self.fields["workflow"] = RadioChoice([
+            ("augur", "Nextstrain pipeline (Augur) — build a new tree from sequences, with time tree, traits and map"),
+            ("iqtree", "IQ-TREE only — maximum-likelihood tree with ModelFinder and support values"),
+            ("existing", "Existing tree — add new sequences to a tree you already have, or re-analyse it"),
+        ])
+        gl.addWidget(self.fields["workflow"])
+        wf_hint = QLabel("The workflow decides which files are needed below and which settings appear on "
+                         "tab 4 (Tree and clock).")
+        wf_hint.setWordWrap(True)
+        wf_hint.setStyleSheet("color: #666;")
+        gl.addWidget(wf_hint)
+        v.addWidget(g)
+
+
         g = QGroupBox("Project")
         f = QFormLayout(g)
         self._add(f, "name", "Build name", QLineEdit())
@@ -341,16 +357,6 @@ class MainWindow(QMainWindow):
         inner = QWidget()
         v = QVBoxLayout(inner)
 
-        g = QGroupBox("Workflow")
-        gl = QVBoxLayout(g)
-        self.fields["workflow"] = RadioChoice([
-            ("augur", "Nextstrain pipeline (Augur) — build a new tree from sequences, with time tree, traits and map"),
-            ("iqtree", "IQ-TREE only — maximum-likelihood tree with ModelFinder and support values"),
-            ("existing", "Existing tree — add new sequences to a tree you already have, or re-analyse it"),
-        ])
-        gl.addWidget(self.fields["workflow"])
-        v.addWidget(g)
-
         # ---- Nextstrain pipeline: alignment and tree
         g = self.grp_augur_tree = QGroupBox("Alignment and tree")
         f = QFormLayout(g)
@@ -412,16 +418,30 @@ class MainWindow(QMainWindow):
         f = self.form_iq = QFormLayout(g)
         self._add(f, "iq_aligned", "", QCheckBox("Sequences are already aligned (otherwise MAFFT aligns them; "
                                                   "with a GenBank reference on tab 1 they are aligned to it)"))
-        self._add(f, "iq_model", "Model", _combo(["MFP", "GTR+G", "GTR+F+R4", "HKY+G", "TIM2+F+I+G4"], editable=True))
-        self.fields["iq_model"].setToolTip("MFP = ModelFinder tests models and picks the best (BIC). "
-                                           "Or type any IQ-TREE model.")
+        self._add(f, "iq_model", "Model", _combo([MODEL_AUTO, "GTR+G", "GTR+F+R4", "HKY+G", "TIM2+F+I+G4"],
+                                                  editable=True))
+        self.fields["iq_model"].setToolTip("Auto = ModelFinder tests the models and picks the best by BIC (-m MFP). "
+                                           "Or choose / type any IQ-TREE model.")
         sw = QWidget()
         sh = QHBoxLayout(sw)
         sh.setContentsMargins(0, 0, 0, 0)
-        self.fields["iq_ufboot"] = QCheckBox("UFBoot 1000")
-        self.fields["iq_alrt"] = QCheckBox("SH-aLRT 1000")
-        sh.addWidget(self.fields["iq_ufboot"])
-        sh.addWidget(self.fields["iq_alrt"])
+        self.fields["iq_ufboot"] = QCheckBox("UFBoot")
+        self.fields["iq_ufboot_reps"] = _spin(UFBOOT_REPS, 1000000)
+        self.fields["iq_ufboot_reps"].setToolTip(f"Ultrafast bootstrap replicates (IQ-TREE needs at least {UFBOOT_REPS})")
+        self.fields["iq_alrt"] = QCheckBox("SH-aLRT")
+        self.fields["iq_alrt_reps"] = _spin(1, 1000000)
+        self.fields["iq_alrt_reps"].setToolTip("SH-aLRT replicates")
+        for cb, sp in ((self.fields["iq_ufboot"], self.fields["iq_ufboot_reps"]),
+                       (self.fields["iq_alrt"], self.fields["iq_alrt_reps"])):
+            sp.setValue(1000)
+            sp.setSingleStep(1000)
+            sp.setGroupSeparatorShown(True)
+            sp.setSuffix(" replicates")
+            sp.setEnabled(cb.isChecked())
+            cb.toggled.connect(sp.setEnabled)
+            sh.addWidget(cb)
+            sh.addWidget(sp)
+            sh.addSpacing(16)
         sh.addStretch()
         f.addRow("Support", sw)
         self._add(f, "iq_outgroup", "Outgroup (optional)", QLineEdit())
