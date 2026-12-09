@@ -1,0 +1,34 @@
+name: Update README downloads
+# After the installers of a release are built, point the download tables in README.md and README.en.md at it.
+on:
+  workflow_run:
+    workflows: ["Installers", "Windows installer"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag: { description: "release tag, e.g. v0.6.1", required: true }
+permissions:
+  contents: write
+concurrency: { group: readme-downloads, cancel-in-progress: false }
+jobs:
+  update:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Update the download tables
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.event.workflow_run.head_branch }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '.assets' > /tmp/assets.json
+          python3 tools/update_readme.py "$TAG" /tmp/assets.json
+          if ! git diff --quiet -- README.md README.en.md; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "README: download links for $TAG" -- README.md README.en.md
+            git push origin HEAD:main
+          fi
