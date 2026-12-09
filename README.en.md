@@ -61,39 +61,57 @@ If there is a lot of recombination, filter with Gubbins or ClonalFrameML first.
 
 ![Tests](../../actions/workflows/phase0.yml/badge.svg)
 
-## One-click install (Windows / macOS / Linux)
+## 1. Install (recommended): one-file installers
 
-The installer installs both SmartPhylo Build and SmartPhylo View, with shortcuts and icons for each.
+Download the installer for your computer from the [Releases page](https://github.com/worawat300/smartphylo/releases/latest). Each installer contains both programs
+(SmartPhylo Build and SmartPhylo View), Python and every tool they use (Augur, MAFFT, IQ-TREE, FastTree, SeqKit, EPA-ng,
+gappa, UShER): no conda, no internet connection and no administrator password are needed during installation.
 
-Download an installer from this repository's **Releases** page. It includes Augur, MAFFT, IQ-TREE, FastTree, SeqKit,
-EPA-ng, gappa, UShER and Python — nothing else to install, no admin rights needed.
+| Computer | File | How |
+|---|---|---|
+| **Windows 10 / 11** | [⬇️ SmartPhylo-0.6.1-Windows-x64-Setup.exe](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Windows-x64-Setup.exe) (392 MB) | Double-click → Next until done. Needs WSL turned on (see below). |
+| **macOS, Apple silicon (M1–M4)** | [⬇️ SmartPhylo-0.6.1-MacOSX-arm64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-arm64.pkg) (397 MB) | Double-click, choose *Install for me only*. |
+| **macOS, Intel** | [⬇️ SmartPhylo-0.6.1-MacOSX-x86_64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-x86_64.pkg) (423 MB) | Double-click, choose *Install for me only*. |
+| **Linux** | [⬇️ SmartPhylo-0.6.1-Linux-x86_64.sh](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Linux-x86_64.sh) (529 MB) | `bash SmartPhylo-0.6.1-Linux-x86_64.sh` |
 
-- **macOS** (`SmartPhylo-<version>-MacOSX-arm64.pkg` for Apple silicon, `-x86_64.pkg` for Intel)
-  Double-click → choose **Install for me only** → open the program from `~/Applications/SmartPhylo Build`.
-  If macOS says the developer is unidentified the first time: right-click the .pkg file → **Open** (the installer is not signed yet).
-- **Linux** (`SmartPhylo-<version>-Linux-x86_64.sh`)
-  `bash SmartPhylo-*.sh` and answer the questions → open it from the applications menu (SmartPhylo Build / SmartPhylo View) or run `~/SmartPhylo/bin/smartphylo-build-launch`
-- **Windows 10/11** (`SmartPhylo-<version>-Windows-x64-Setup.exe`)
-  Double-click → Next until done (installs for the current user, no admin rights) → open it from the Start menu.
-  The program window runs on Windows as usual; Augur runs in WSL, in an "engine" named `SmartPhylo` that the installer
-  sets up (separate from any Ubuntu you may have; no Linux username/password needed).
-  **WSL must be enabled first** — if it isn't, ask IT to run this once in an administrator terminal and restart:
-  `wsl --install --no-distribution`, then open the program → **Settings → Set up Augur engine (WSL)…**
-  Files must be on a local drive or a mapped drive letter (e.g. `Z:`) — `\\server\share` paths can't be used directly.
-  If Windows SmartScreen warns: click More info → Run anyway (the installer is not signed yet).
+Click a file name to download it. Older versions and release notes: [all releases](https://github.com/worawat300/smartphylo/releases).
 
-Uninstall: on Windows use Settings → Apps → SmartPhylo → Uninstall (this also removes the WSL engine) · on macOS/Linux
-delete the install folder (macOS: `~/smartphylo`, Linux: `~/SmartPhylo`) and the shortcuts
-(`~/Applications/SmartPhylo Build.app` or `~/.local/share/applications/smartphylo-build.desktop`).
+Then open **SmartPhylo Build** or **SmartPhylo View** from the Start menu (Windows), Applications in your home folder or
+Launchpad (macOS), or your applications menu (Linux). From a terminal: `~/SmartPhylo/bin/smartphylo-build-launch` (Linux).
 
-Updating from an older version (your work and results are kept, because they live in folders you chose; program settings are kept too):
+**Windows:** the analysis tools run in a small Linux system (WSL) that the installer sets up by itself, as an engine named
+`SmartPhylo` (separate from any Ubuntu you may have; no Linux username/password needed). If WSL is not turned on yet,
+run this once in an *administrator* PowerShell and restart:
 
-- **Windows:** install over the old version. The installer replaces the WSL engine with the new one. If **Augur GUI 0.4** is still installed, uninstall it in Settings → Apps — it is a separate entry
-- **macOS:** delete the `~/smartphylo` folder first, then open the new `.pkg`
-- **Linux:** delete the old folder first (`rm -rf ~/SmartPhylo`), then run `bash SmartPhylo-*.sh` again; otherwise the installer stops because the folder already exists
-- **UShER on Windows** needs WSL 2. If the engine runs on WSL 1, use EPA-ng instead, or run `wsl --set-version SmartPhylo 2`
+```powershell
+wsl --install --no-distribution
+```
 
-## Developer install (Linux / macOS)
+Then open SmartPhylo Build → **Settings → Set up Augur engine (WSL)…**. Files must be on a local drive or a mapped
+drive letter (e.g. `Z:`) — `\\server\share` paths can't be used directly.
+
+**Unsigned installers:** the installers are not signed yet. If Windows SmartScreen warns, click *More info → Run anyway*.
+If macOS says the developer is unidentified, right-click the `.pkg` → *Open*.
+
+### Updating from an older version
+
+Your work and results are kept, because they live in folders you chose; program settings are kept too.
+
+| Computer | How |
+|---|---|
+| **Windows** | Install over the old version. The installer replaces the WSL engine. If **Augur GUI 0.4** is still installed, uninstall it in Settings → Apps (it is a separate entry). |
+| **macOS** | Delete the `~/smartphylo` folder first, then open the new `.pkg`. |
+| **Linux** | Delete the old folder first (`rm -rf ~/SmartPhylo`), then run the new `.sh`; otherwise the installer stops because the folder already exists. |
+
+**UShER on Windows** needs WSL 2. If the engine runs on WSL 1, use EPA-ng instead, or run `wsl --set-version SmartPhylo 2`.
+
+### Uninstall
+
+Windows: Settings → Apps → SmartPhylo → Uninstall (this also removes the WSL engine) · macOS/Linux: delete the install
+folder (macOS: `~/smartphylo`, Linux: `~/SmartPhylo`) and the shortcuts (`~/Applications/SmartPhylo Build.app` or
+`~/.local/share/applications/smartphylo-build.desktop`).
+
+## 2. Developer install (Linux / macOS)
 
 ```bash
 # 1) Install Miniforge or Miniconda first

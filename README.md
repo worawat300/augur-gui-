@@ -62,36 +62,57 @@ Snippy แล้วรวมด้วย `snippy-core` (ใช้ไฟล์ `c
 
 ![Tests](../../actions/workflows/phase0.yml/badge.svg)
 
-## ติดตั้งแบบคลิกเดียว (Windows / macOS / Linux)
+## 1. ติดตั้ง (แนะนำ): ตัวติดตั้งไฟล์เดียว
 
-ตัวติดตั้งติดตั้งทั้ง SmartPhylo Build และ SmartPhylo View พร้อมทางลัดและไอคอนของแต่ละโปรแกรม
+ดาวน์โหลดตัวติดตั้งที่ตรงกับเครื่องจาก[หน้า Releases](https://github.com/worawat300/smartphylo/releases/latest) ตัวติดตั้งแต่ละไฟล์มีทั้งสองโปรแกรม
+(SmartPhylo Build และ SmartPhylo View), Python และเครื่องมือที่ใช้ทั้งหมด (Augur, MAFFT, IQ-TREE, FastTree, SeqKit,
+EPA-ng, gappa, UShER) ไม่ต้องใช้ conda ไม่ต้องต่ออินเทอร์เน็ต และไม่ต้องใช้รหัสผ่านผู้ดูแลระบบตอนติดตั้ง
 
-ดาวน์โหลดตัวติดตั้งจากหน้า **Releases** ของ repo นี้ — รวม Augur, MAFFT, IQ-TREE, FastTree, SeqKit, EPA-ng, gappa, UShER และ Python ไว้ครบ ไม่ต้องติดตั้งอะไรเพิ่ม ไม่ต้องใช้สิทธิ์ admin
+| เครื่อง | ไฟล์ | วิธีติดตั้ง |
+|---|---|---|
+| **Windows 10 / 11** | [⬇️ SmartPhylo-0.6.1-Windows-x64-Setup.exe](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Windows-x64-Setup.exe) (392 MB) | ดับเบิลคลิก → Next จนจบ ต้องเปิด WSL ไว้ก่อน (ดูด้านล่าง) |
+| **macOS ชิป Apple (M1–M4)** | [⬇️ SmartPhylo-0.6.1-MacOSX-arm64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-arm64.pkg) (397 MB) | ดับเบิลคลิก แล้วเลือก *Install for me only* |
+| **macOS ชิป Intel** | [⬇️ SmartPhylo-0.6.1-MacOSX-x86_64.pkg](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-MacOSX-x86_64.pkg) (423 MB) | ดับเบิลคลิก แล้วเลือก *Install for me only* |
+| **Linux** | [⬇️ SmartPhylo-0.6.1-Linux-x86_64.sh](https://github.com/worawat300/smartphylo/releases/download/v0.6.1/SmartPhylo-0.6.1-Linux-x86_64.sh) (529 MB) | `bash SmartPhylo-0.6.1-Linux-x86_64.sh` |
 
-- **macOS** (`SmartPhylo-<เวอร์ชัน>-MacOSX-arm64.pkg` สำหรับชิป Apple, `-x86_64.pkg` สำหรับ Intel)
-  ดับเบิลคลิก → เลือก **Install for me only** → เปิดโปรแกรมจาก `~/Applications/SmartPhylo Build`
-  ครั้งแรกถ้า macOS แจ้งว่าไม่รู้จักผู้พัฒนา: คลิกขวาที่ไฟล์ .pkg → **Open** (ตัวติดตั้งยังไม่ได้ลงนาม)
-- **Linux** (`SmartPhylo-<เวอร์ชัน>-Linux-x86_64.sh`)
-  `bash SmartPhylo-*.sh` แล้วตอบตามคำถาม → เปิดจากเมนูโปรแกรม (SmartPhylo Build / SmartPhylo View) หรือ `~/SmartPhylo/bin/smartphylo-build-launch`
-- **Windows 10/11** (`SmartPhylo-<เวอร์ชัน>-Windows-x64-Setup.exe`)
-  ดับเบิลคลิก → Next จนจบ (ติดตั้งเฉพาะผู้ใช้ ไม่ต้องใช้สิทธิ์ admin) → เปิดจากเมนู Start
-  หน้าจอโปรแกรมทำงานบน Windows ตามปกติ ส่วน Augur รันใน WSL ใน "engine" ชื่อ `SmartPhylo` ที่ตัวติดตั้งตั้งค่าให้เอง
-  (แยกจาก Ubuntu ที่อาจมีอยู่แล้ว ไม่ต้องตั้ง username/password ของ Linux)
-  **ต้องเปิด WSL ไว้ก่อน** — ถ้ายังไม่เปิด ให้ฝ่าย IT รันครั้งเดียวใน terminal แบบ administrator แล้วรีสตาร์ต:
-  `wsl --install --no-distribution` จากนั้นเปิดโปรแกรม → **Settings → Set up Augur engine (WSL)…**
-  ไฟล์ที่ใช้ต้องอยู่บนไดรฟ์ในเครื่องหรือไดรฟ์ที่ map เป็นตัวอักษร (เช่น `Z:`) — ใช้ path แบบ `\\server\share` ตรง ๆ ไม่ได้
-  ถ้า Windows SmartScreen เตือน: กด More info → Run anyway (ตัวติดตั้งยังไม่ได้ลงนาม)
+กดชื่อไฟล์เพื่อดาวน์โหลด รุ่นเก่าและรายละเอียดของแต่ละรุ่นดูได้ที่[รายการ release ทั้งหมด](https://github.com/worawat300/smartphylo/releases)
 
-ถอนการติดตั้ง: Windows ใช้ Settings → Apps → SmartPhylo → Uninstall (ลบ engine ใน WSL ให้ด้วย) · macOS/Linux ลบโฟลเดอร์ที่ติดตั้ง (macOS: `~/smartphylo`, Linux: `~/SmartPhylo`) และทางลัด (`~/Applications/SmartPhylo Build.app` หรือ `~/.local/share/applications/smartphylo-build.desktop`)
+จากนั้นเปิด **SmartPhylo Build** หรือ **SmartPhylo View** จากเมนู Start (Windows), โฟลเดอร์ Applications ในโฟลเดอร์ Home
+หรือ Launchpad (macOS) หรือเมนูโปรแกรม (Linux) ถ้าใช้ terminal บน Linux: `~/SmartPhylo/bin/smartphylo-build-launch`
 
-อัปเดตจากรุ่นเก่า (งานและไฟล์ผลลัพธ์ไม่หาย เพราะอยู่ในโฟลเดอร์ที่ผู้ใช้เลือกเอง ค่าที่ตั้งในโปรแกรมก็ยังอยู่):
+**Windows:** เครื่องมือวิเคราะห์ทำงานในระบบ Linux ขนาดเล็ก (WSL) ที่ตัวติดตั้งตั้งค่าให้เอง เป็น engine ชื่อ `SmartPhylo`
+(แยกจาก Ubuntu ที่อาจมีอยู่แล้ว ไม่ต้องตั้ง username/password ของ Linux) ถ้ายังไม่ได้เปิด WSL ให้รันคำสั่งนี้ครั้งเดียวใน
+PowerShell แบบ *administrator* แล้วรีสตาร์ตเครื่อง:
 
-- **Windows:** ติดตั้งทับได้เลย ตัวติดตั้งเปลี่ยน engine ใน WSL เป็นรุ่นใหม่ให้เอง ถ้ายังมี **Augur GUI 0.4** ให้ uninstall ที่ Settings → Apps เพราะเป็นคนละรายการ
-- **macOS:** ลบโฟลเดอร์ `~/smartphylo` ก่อน แล้วเปิดไฟล์ `.pkg` ตัวใหม่
-- **Linux:** ลบโฟลเดอร์เดิมก่อน (`rm -rf ~/SmartPhylo`) แล้วรัน `bash SmartPhylo-*.sh` ใหม่ ถ้าไม่ลบ ตัวติดตั้งจะหยุดเพราะโฟลเดอร์มีอยู่แล้ว
-- **UShER บน Windows** ต้องใช้ WSL 2 ถ้า engine อยู่บน WSL 1 ให้ใช้ EPA-ng แทน หรือรัน `wsl --set-version SmartPhylo 2`
+```powershell
+wsl --install --no-distribution
+```
 
-## การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
+จากนั้นเปิด SmartPhylo Build → **Settings → Set up Augur engine (WSL)…** ไฟล์ที่ใช้ต้องอยู่บนไดรฟ์ในเครื่องหรือไดรฟ์ที่
+map เป็นตัวอักษร (เช่น `Z:`) ใช้ path แบบ `\\server\share` ตรง ๆ ไม่ได้
+
+**ตัวติดตั้งยังไม่ได้ลงนามดิจิทัล:** ถ้า Windows SmartScreen เตือน ให้กด *More info → Run anyway*
+ถ้า macOS แจ้งว่าไม่รู้จักผู้พัฒนา ให้คลิกขวาที่ไฟล์ `.pkg` → *Open*
+
+### อัปเดตจากรุ่นเก่า
+
+งานและไฟล์ผลลัพธ์ไม่หาย เพราะอยู่ในโฟลเดอร์ที่ผู้ใช้เลือกเอง ค่าที่ตั้งในโปรแกรมก็ยังอยู่
+
+| เครื่อง | วิธีอัปเดต |
+|---|---|
+| **Windows** | ติดตั้งทับได้เลย ตัวติดตั้งเปลี่ยน engine ใน WSL ให้เอง ถ้ายังมี **Augur GUI 0.4** ให้ uninstall ที่ Settings → Apps (เป็นคนละรายการ) |
+| **macOS** | ลบโฟลเดอร์ `~/smartphylo` ก่อน แล้วเปิดไฟล์ `.pkg` ตัวใหม่ |
+| **Linux** | ลบโฟลเดอร์เดิมก่อน (`rm -rf ~/SmartPhylo`) แล้วรันไฟล์ `.sh` ตัวใหม่ ถ้าไม่ลบ ตัวติดตั้งจะหยุดเพราะโฟลเดอร์มีอยู่แล้ว |
+
+**UShER บน Windows** ต้องใช้ WSL 2 ถ้า engine อยู่บน WSL 1 ให้ใช้ EPA-ng แทน หรือรัน `wsl --set-version SmartPhylo 2`
+
+### ถอนการติดตั้ง
+
+Windows: Settings → Apps → SmartPhylo → Uninstall (ลบ engine ใน WSL ให้ด้วย) · macOS/Linux: ลบโฟลเดอร์ที่ติดตั้ง
+(macOS: `~/smartphylo`, Linux: `~/SmartPhylo`) และทางลัด (`~/Applications/SmartPhylo Build.app` หรือ
+`~/.local/share/applications/smartphylo-build.desktop`)
+
+## 2. การติดตั้งสำหรับนักพัฒนา (Linux / macOS)
 
 ```bash
 # 1) ติดตั้ง Miniforge หรือ Miniconda ก่อน
