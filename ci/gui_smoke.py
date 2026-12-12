@@ -83,7 +83,16 @@ def main():
     step("switch through tabs", lambda: [w.tabs.setCurrentIndex(i) or app.processEvents()
                                          for i in range(w.tabs.count())])
     step("toggle organism", lambda: (w.rb_bact.setChecked(True), w.rb_virus.setChecked(True)))
-    step("data check", w.run_data_check)
+    def data_check():
+        assert w.tabs.tabText(2) == "3. Data check" and w.tabs.count() == 7
+        w.tabs.setCurrentIndex(2)          # opening the tab runs the check
+        app.processEvents()
+        m = w.check_metrics
+        assert m["fasta"].text().isdigit() and m["matched"].text().isdigit(), {k: v.text() for k, v in m.items()}
+        assert w.meta_table.model().rowCount() > 0
+        w.tabs.setCurrentIndex(0)
+
+    step("data check tab", data_check)
     step("check augur", w.check_augur)
     step("list pipeline steps", lambda: w._refresh_steps())
     step("settings round-trip", lambda: w.load_settings(w.collect_settings()))
@@ -207,15 +216,16 @@ def main():
         wf = f["workflow"]
         wf.setValue("iqtree")
         assert not w.grp_iq.isHidden() and w.grp_augur_tree.isHidden() and w.grp_refine.isHidden()
-        assert not w.tabs.isTabEnabled(2) and not w.tabs.isTabEnabled(4)
+        assert not w.tabs.isTabEnabled(3) and not w.tabs.isTabEnabled(5)
         assert w.form_iq.isRowVisible(f["iq_outgroup"])
         wf.setValue("existing")
+        assert w.seq_cell.isHidden()
         f["existing_mode"].setValue("add")
         f["placement"].setValue("usher")
         assert not w.grp_add.isHidden() and w.form_add.isRowVisible(f["usher_reference"])
         assert not w.form_add.isRowVisible(f["add_keep"]) and w.grp_refine.isHidden()
         f["continue_dating"].setChecked(True)
-        assert not w.grp_refine.isHidden() and w.tabs.isTabEnabled(4)
+        assert not w.grp_refine.isHidden() and w.tabs.isTabEnabled(5)
         f["existing_mode"].setValue("reanalyse")
         assert w.grp_add.isHidden() and not w.grp_refine.isHidden()
         s = w.collect_settings()
@@ -225,7 +235,7 @@ def main():
         f["continue_dating"].setChecked(False)
         f["placement"].setValue("iqtree")
         wf.setValue("augur")
-        assert not w.grp_augur_tree.isHidden() and w.tabs.isTabEnabled(2)
+        assert not w.grp_augur_tree.isHidden() and w.tabs.isTabEnabled(3)
 
     step("workflow selector shows the right settings", workflow_ui)
 

@@ -12,11 +12,11 @@ from dataclasses import fields as dc_fields
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel, QTextCursor
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QStandardItem, QStandardItemModel, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QSplitter, QTableView, QTabWidget,
+    QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSpinBox, QSplitter, QTableView, QTabWidget,
     QVBoxLayout, QWidget,
 )
 
@@ -39,7 +39,8 @@ from .smartphylo_bridge import as_text, open_in_smartphylo
 
 APP_TITLE = "SmartPhylo Build"
 PROJECT_EXT = "SmartPhylo Build project (*.spbuild.json *.augurgui.json)"
-RUN_TAB = 5
+RUN_TAB = 6
+CHECK_TAB = 2
 
 
 # ----------------------------------------------------------------- widgets
@@ -119,6 +120,20 @@ def _spin(lo: int, hi: int, none_text: str = "") -> QSpinBox:
     return sp
 
 
+def _cell(label, widget: QWidget, required: bool = False) -> QWidget:
+    """A label above its field — one cell of a two-column grid."""
+    box = QWidget()
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(0, 2, 0, 4)
+    lay.setSpacing(3)
+    lab = label if isinstance(label, QLabel) else QLabel(label)
+    if required:
+        lab.setStyleSheet("font-weight: 600;")
+    lay.addWidget(lab)
+    lay.addWidget(widget)
+    return box
+
+
 def _combo(items, editable: bool = False) -> QComboBox:
     cb = QComboBox()
     cb.setEditable(editable)
@@ -154,10 +169,11 @@ class MainWindow(QMainWindow):
             set_geo=self._set_geo,
         )
         self.tabs.addTab(self.builder, "2. Metadata builder")
-        self.tabs.addTab(self._tab_filter(), "3. Filter")
-        self.tabs.addTab(self._tab_tree(), "4. Tree and clock")
-        self.tabs.addTab(self._tab_export(), "5. Traits and export")
-        self.tabs.addTab(self._tab_run(), "6. Run and view")
+        self.tabs.addTab(self._tab_check(), "3. Data check")
+        self.tabs.addTab(self._tab_filter(), "4. Filter")
+        self.tabs.addTab(self._tab_tree(), "5. Tree and clock")
+        self.tabs.addTab(self._tab_export(), "6. Traits and export")
+        self.tabs.addTab(self._tab_run(), "7. Run and view")
         self.setCentralWidget(self.tabs)
         self._build_menu()
         self.load_settings(self._apply_refine_prefs(ProjectSettings.defaults_for("virus")))
@@ -242,7 +258,7 @@ class MainWindow(QMainWindow):
         ])
         gl.addWidget(self.fields["workflow"])
         wf_hint = QLabel("The workflow decides which files are needed below and which settings appear on "
-                         "tab 4 (Tree and clock).")
+                         "tab 5 (Tree and clock).")
         wf_hint.setWordWrap(True)
         wf_hint.setStyleSheet("color: #666;")
         gl.addWidget(wf_hint)
@@ -250,8 +266,8 @@ class MainWindow(QMainWindow):
 
 
         g = QGroupBox("Project")
-        f = QFormLayout(g)
-        self._add(f, "name", "Build name", QLineEdit())
+        grid = QGridLayout(g)
+        grid.setHorizontalSpacing(18)
         org = QWidget()
         oh = QHBoxLayout(org)
         oh.setContentsMargins(0, 0, 0, 0)
@@ -264,29 +280,35 @@ class MainWindow(QMainWindow):
         oh.addWidget(self.rb_bact)
         oh.addStretch()
         self.rb_virus.toggled.connect(self._organism_changed)
-        f.addRow("Organism", org)
         self.org_hint = QLabel()
         self.org_hint.setWordWrap(True)
         self.org_hint.setStyleSheet("color: #666;")
-        f.addRow("", self.org_hint)
-        self._add(f, "output_dir", "Output folder", PathPicker("dir"))
+        oc = _cell("Organism", org)
+        oc.layout().addWidget(self.org_hint)
+        grid.addWidget(oc, 0, 0, 1, 2)
+        self.fields["name"] = QLineEdit()
+        self.fields["threads"] = _spin(1, 256)
+        self.fields["output_dir"] = PathPicker("dir")
         aug = QWidget()
         ah = QHBoxLayout(aug)
         ah.setContentsMargins(0, 0, 0, 0)
         self.fields["augur_cmd"] = PathPicker("file")
-        btn = QPushButton("Check")
+        btn = QPushButton("Check tools")
         btn.clicked.connect(self.check_augur)
         ah.addWidget(self.fields["augur_cmd"], 1)
         ah.addWidget(btn)
-        f.addRow("augur command", aug)
-        self._add(f, "threads", "CPU threads", _spin(1, 256))
+        grid.addWidget(_cell("Build name", self.fields["name"]), 1, 0)
+        grid.addWidget(_cell("CPU threads", self.fields["threads"]), 1, 1)
+        grid.addWidget(_cell("Output folder *", self.fields["output_dir"], required=True), 2, 0)
+        grid.addWidget(_cell("augur command", aug), 2, 1)
         v.addWidget(g)
 
         g = QGroupBox("Input files")
-        f = QFormLayout(g)
+        grid = QGridLayout(g)
+        grid.setHorizontalSpacing(18)
         self.seq_label = QLabel()
         self.fields["sequences"] = PathPicker("file", FASTA_F)
-        f.addRow(self.seq_label, self.fields["sequences"])
+        self.seq_cell = _cell(self.seq_label, self.fields["sequences"])
         meta = QWidget()
         mh = QHBoxLayout(meta)
         mh.setContentsMargins(0, 0, 0, 0)
@@ -297,30 +319,78 @@ class MainWindow(QMainWindow):
         btn.clicked.connect(lambda: self.tabs.setCurrentIndex(1))
         mh.addWidget(self.fields["metadata"], 1)
         mh.addWidget(btn)
-        f.addRow("Metadata (TSV/CSV) *", meta)
-        self._add(f, "metadata_id_column", "Strain name column", QLineEdit())
+        self.meta_label = QLabel("Metadata (TSV/CSV) *")
         self.ref_label = QLabel()
         self.fields["reference"] = PathPicker("file", GB_F)
-        f.addRow(self.ref_label, self.fields["reference"])
-        self._add(f, "exclude_file", "Exclude list (optional)", PathPicker("file", "Text (*.txt);;All files (*)"))
-        self._add(f, "clades_file", "clades.tsv (optional)", PathPicker("file", TSV_F))
-        self._add(f, "auspice_config", "auspice_config.json (optional)", PathPicker("file", JSON_F))
-        self._add(f, "lat_longs", "lat_longs.tsv (optional)", PathPicker("file", TSV_F))
-        self._add(f, "colors", "colors.tsv (optional)", PathPicker("file", TSV_F))
+        self.fields["metadata_id_column"] = QLineEdit()
+        grid.addWidget(self.seq_cell, 0, 0)
+        grid.addWidget(_cell(self.meta_label, meta), 0, 1)
+        grid.addWidget(_cell(self.ref_label, self.fields["reference"]), 1, 0)
+        grid.addWidget(_cell("Strain name column", self.fields["metadata_id_column"]), 1, 1)
+        opt = QLabel("Optional files")
+        opt.setStyleSheet("color: #666; margin-top: 8px;")
+        grid.addWidget(opt, 2, 0, 1, 2)
+        optional = [("exclude_file", "Exclude list", PathPicker("file", "Text (*.txt);;All files (*)")),
+                    ("clades_file", "clades.tsv", PathPicker("file", TSV_F)),
+                    ("auspice_config", "auspice_config.json", PathPicker("file", JSON_F)),
+                    ("lat_longs", "lat_longs.tsv", PathPicker("file", TSV_F)),
+                    ("colors", "colors.tsv", PathPicker("file", TSV_F))]
+        for k, (key, label, wdg) in enumerate(optional):
+            self.fields[key] = wdg
+            grid.addWidget(_cell(label, wdg), 3 + k // 2, k % 2)
         v.addWidget(g)
+        hint = QLabel("Next: build metadata on tab 2 if you need it, then check the files on tab 3 (Data check).")
+        hint.setStyleSheet("color: #666;")
+        v.addWidget(hint)
+        v.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(w)
+        return scroll
 
-        g = QGroupBox("Check data before running")
+    # ---------------------------------------------------------- tab 3: data check
+    def _tab_check(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        g = QGroupBox("Check FASTA against metadata")
         gv = QVBoxLayout(g)
-        btn = QPushButton("Check FASTA against metadata")
+        row = QHBoxLayout()
+        btn = QPushButton("Run check")
         btn.clicked.connect(self.run_data_check)
+        self.check_src = QLabel("")
+        self.check_src.setStyleSheet("color: #666;")
+        row.addWidget(btn)
+        row.addWidget(self.check_src, 1)
+        gv.addLayout(row)
+        mg = QGridLayout()
+        self.check_metrics = {}
+        for k, (key, label) in enumerate([("fasta", "In FASTA"), ("meta", "In metadata"),
+                                          ("matched", "Matched"), ("problems", "Problems")]):
+            box = QFrame()
+            box.setStyleSheet("QFrame { background: palette(alternate-base); border-radius: 6px; }")
+            bl = QVBoxLayout(box)
+            cap = QLabel(label)
+            cap.setStyleSheet("color: #666;")
+            val = QLabel("—")
+            f = val.font()
+            f.setPointSizeF(f.pointSizeF() * 1.6)
+            f.setBold(True)
+            val.setFont(f)
+            bl.addWidget(cap)
+            bl.addWidget(val)
+            self.check_metrics[key] = val
+            mg.addWidget(box, 0, k)
+        gv.addLayout(mg)
         self.check_out = QPlainTextEdit()
         self.check_out.setReadOnly(True)
-        self.check_out.setMaximumHeight(110)
-        self.meta_table = QTableView()
-        self.meta_table.setMinimumHeight(140)
-        gv.addWidget(btn)
+        self.check_out.setMaximumHeight(130)
+        self.check_out.setPlaceholderText("Problems found by the check are listed here.")
         gv.addWidget(self.check_out)
-        gv.addWidget(QLabel("Metadata preview (first 200 rows)"))
+        v.addWidget(g)
+        g = QGroupBox("Metadata preview (first 200 rows) — problem rows highlighted")
+        gv = QVBoxLayout(g)
+        self.meta_table = QTableView()
+        self.meta_table.setMinimumHeight(160)
         gv.addWidget(self.meta_table)
         v.addWidget(g, 1)
         return w
@@ -529,8 +599,8 @@ class MainWindow(QMainWindow):
             "Keep support values on the final tree (matched by clade; shown in SmartPhylo View)")
         self.grp_refine.setVisible(tail)
         self.grp_ancestral.setVisible(tail)
-        self.tabs.setTabEnabled(2, wf == "augur")
-        self.tabs.setTabEnabled(4, tail)
+        self.tabs.setTabEnabled(3, wf == "augur")
+        self.tabs.setTabEnabled(5, tail)
         self._update_org_labels()
 
     def use_last_run(self):
@@ -754,8 +824,9 @@ class MainWindow(QMainWindow):
     def _update_org_labels(self):
         virus = self.rb_virus.isChecked()
         wf = self.fields["workflow"].value() if "workflow" in self.fields else "augur"
+        self.seq_cell.setVisible(wf != "existing")      # existing tree: its files are chosen on tab 5
         if wf == "existing":
-            self.seq_label.setText("Sequences (not used — see tab 4)")
+            self.seq_label.setText("Sequences (not used — see tab 5)")
             self.ref_label.setText("Reference (GenBank, for translation)")
         elif wf == "iqtree":
             self.seq_label.setText("Sequences or alignment (FASTA) *")
@@ -770,6 +841,10 @@ class MainWindow(QMainWindow):
             "Bacteria: prepare a core-genome SNP alignment first (e.g. Snippy + snippy-core, or Parsnp). "
             "The align step is skipped. Time-tree is off by default because temporal signal in bacteria is "
             "often weak — turn it on if dates are reliable and you know the clock rate.")
+        self.meta_label.setText({"augur": "Metadata (TSV/CSV) *", "iqtree": "Metadata (TSV/CSV, optional — for colours in View)"}
+                                .get(wf, "Metadata (TSV/CSV) — needed for the time tree, traits and map"))
+        for lab in (self.seq_label, self.ref_label, self.meta_label):
+            lab.setStyleSheet("font-weight: 600;" if lab.text().endswith("*") else "")
 
     def _autodetect_augur(self):
         if self.fields["augur_cmd"].text() in ("", "augur"):
@@ -851,21 +926,51 @@ class MainWindow(QMainWindow):
             extra += "\nℹ️ not found (only needed to add sequences with EPA-ng / UShER): " + ", ".join(opt)
         QMessageBox.information(self, APP_TITLE, f"Found {ver}{extra}")
 
+    def _check_fasta(self, s: ProjectSettings) -> str:
+        if s.workflow == "existing":
+            return s.existing_alignment
+        return s.sequences
+
     def run_data_check(self):
         s = self.collect_settings()
-        if not (os.path.isfile(s.sequences) and os.path.isfile(s.metadata)):
-            self.check_out.setPlainText("Choose a FASTA file and a metadata file first.")
+        fasta = self._check_fasta(s)
+        for v in self.check_metrics.values():
+            v.setText("—")
+        if not (os.path.isfile(fasta) and os.path.isfile(s.metadata)):
+            self.check_src.setText("")
+            self.check_out.setPlainText("Choose a FASTA file and a metadata file on tab 1 first.")
+            self.meta_table.setModel(QStandardItemModel())
             return
+        self.check_src.setText(f"{os.path.basename(fasta)} ↔ {os.path.basename(s.metadata)} "
+                               f"(column: {s.metadata_id_column or 'strain'})")
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            report = check_inputs(s.sequences, s.metadata, s.metadata_id_column)
-            self.check_out.setPlainText(report.to_text())
+            report = check_inputs(fasta, s.metadata, s.metadata_id_column)
+            problems = (len(report.duplicate_fasta_ids) + len(report.only_in_fasta) + len(report.only_in_metadata)
+                        + len(report.bad_dates) + (0 if report.id_column_found else 1))
+            self.check_metrics["fasta"].setText(str(report.n_sequences))
+            self.check_metrics["meta"].setText(str(report.n_metadata))
+            self.check_metrics["matched"].setText(str(report.n_matched))
+            self.check_metrics["problems"].setText(str(problems))
+            colour = "#2e7d32" if problems == 0 else "#a15c00"
+            self.check_metrics["problems"].setStyleSheet(f"color: {colour};")
+            text = report.to_text().split("\n", 3)
+            body = text[3] if len(text) > 3 else ""
+            self.check_out.setPlainText(body or "✅ No problems found — names and dates look fine.")
+            bad = set(report.only_in_metadata) | set(report.bad_dates)
             cols, rows = read_metadata(s.metadata, limit=200)
+            idc = s.metadata_id_column if s.metadata_id_column in cols else next(
+                (c for c in ("strain", "name", "accession") if c in cols), cols[0] if cols else "")
             model = QStandardItemModel(len(rows), len(cols))
             model.setHorizontalHeaderLabels(cols)
+            red = QColor("#fbe3e3")
             for r, row in enumerate(rows):
+                flag = (row.get(idc) or "").strip() in bad
                 for c, col in enumerate(cols):
-                    model.setItem(r, c, QStandardItem(row.get(col) or ""))
+                    it = QStandardItem(row.get(col) or "")
+                    if flag:
+                        it.setBackground(red)
+                    model.setItem(r, c, it)
             self.meta_table.setModel(model)
             self.meta_table.resizeColumnsToContents()
         except Exception as e:
@@ -1303,6 +1408,8 @@ class MainWindow(QMainWindow):
     def _tab_changed(self, i: int):
         if i == RUN_TAB and not self.btn_stop.isEnabled():
             self._refresh_steps()
+        if i == CHECK_TAB:                 # check again whenever the tab is opened (files may have changed)
+            self.run_data_check()
 
     def closeEvent(self, e):
         if self.proc and self.proc.state() != QProcess.NotRunning:
@@ -1322,6 +1429,10 @@ def _html(t: str) -> str:
 
 def main():
     app = QApplication(sys.argv)
+    f = app.font()
+    if 0 < f.pointSizeF() < 10.5:          # Windows/Linux defaults (9–10 pt) are small; macOS is already larger
+        f.setPointSizeF(10.5)
+        app.setFont(f)
     app.setApplicationName(APP_TITLE)
     app.setOrganizationName("SmartPhylo")
     ico = icon_path("build", "ico" if is_windows() else "png")
