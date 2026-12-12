@@ -31,7 +31,7 @@ SmartPhylo Build ใช้ [Nextstrain Augur](https://docs.nextstrain.org/projec
 - ทุกครั้งที่รัน จะเก็บ `run_settings.spbuild.json` และ `run_commands.sh` ไว้ในโฟลเดอร์ผลลัพธ์เพื่อตรวจย้อนหลัง
 - เปิดดูต้นไม้ใน Auspice (ถ้าติดตั้ง auspice ในเครื่อง) หรือเปิด auspice.us ให้ลากไฟล์ไปวาง
 
-## เวิร์กโฟลว์ (เลือกที่แท็บ 1, ตั้งค่าที่แท็บ 4)
+## เวิร์กโฟลว์ (เลือกที่แท็บ 1, ตั้งค่าที่แท็บ 5)
 
 | เวิร์กโฟลว์ | ใช้เมื่อ | ขั้นตอน |
 |---|---|---|
@@ -135,11 +135,11 @@ python -m smartphylo_build      # หรือ ./run.sh
 
 ## วิธีใช้
 
-1. **Project and files** เลือก workflow, ชนิดเชื้อ, โฟลเดอร์ผลลัพธ์, ไฟล์นำเข้า → กด **Check** เพื่อดูว่าเจอ augur, mafft, iqtree
-   → กด **Check FASTA against metadata** เพื่อเช็คข้อมูล
+1. **Project and files** เลือก workflow, ชนิดเชื้อ, โฟลเดอร์ผลลัพธ์, ไฟล์นำเข้า → กด **Check tools** เพื่อดูว่าเจอ augur, mafft, iqtree
 2. **Metadata builder** ถ้ายังไม่มีไฟล์ metadata สร้างได้ที่นี่ (หรือกด **Build one…** ข้างช่อง metadata)
-3. **Filter / Tree and clock / Traits and export** ปรับค่าตามต้องการ (ค่าเริ่มต้นใช้ได้กับงานทั่วไป)
-4. **Run and view** กด **Run all** → เมื่อเสร็จกด **View tree in Auspice**
+3. **Data check** ตรวจ FASTA กับ metadata ให้อัตโนมัติเมื่อเปิดแท็บ แสดงจำนวนที่จับคู่ได้ รายการปัญหา และไฮไลต์แถวที่มีปัญหาในตาราง metadata
+4. **Filter / Tree and clock / Traits and export** ปรับค่าตามต้องการ (ค่าเริ่มต้นใช้ได้กับงานทั่วไป)
+5. **Run and view** กด **Run all** → เมื่อเสร็จกด **Open in SmartPhylo View** (หรือ **View tree in Auspice**)
 
 ## ตัวช่วยสร้าง metadata (แท็บ Metadata builder)
 

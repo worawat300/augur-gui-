@@ -30,7 +30,7 @@ It supports both **viruses** and **bacteria**.
 - Every run keeps `run_settings.spbuild.json` and `run_commands.sh` in the output folder for later review
 - View the tree in Auspice (if installed locally) or open auspice.us and drop the file in
 
-## Workflows (chosen on tab 1, configured on tab 4)
+## Workflows (chosen on tab 1, configured on tab 5)
 
 | Workflow | Use it when | Steps |
 |---|---|---|
@@ -134,11 +134,13 @@ install WSL2 → follow the Linux steps above inside Ubuntu → run `python -m s
 
 ## How to use
 
-1. **Project and files** — choose the workflow, organism, output folder and input files → click **Check** to see
-   whether augur, mafft and iqtree are found → click **Check FASTA against metadata** to check the data
+1. **Project and files** — choose the workflow, organism, output folder and input files → click **Check tools** to see
+   whether augur, mafft and iqtree are found
 2. **Metadata builder** — if you have no metadata file yet, build one here (or click **Build one…** next to the metadata field)
-3. **Filter / Tree and clock / Traits and export** — adjust as needed (the defaults suit most work)
-4. **Run and view** — click **Run all** → when done, click **Open in SmartPhylo View** (or **View tree in Auspice**)
+3. **Data check** — checks the FASTA against the metadata whenever the tab is opened: counts, a list of problems, and
+   problem rows highlighted in the metadata preview
+4. **Filter / Tree and clock / Traits and export** — adjust as needed (the defaults suit most work)
+5. **Run and view** — click **Run all** → when done, click **Open in SmartPhylo View** (or **View tree in Auspice**)
 
 ## Metadata builder (Metadata builder tab)
 
